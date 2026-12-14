@@ -1,5 +1,5 @@
 //nolint:containedctx
-package i18n
+package i18n_test
 
 import (
 	"context"
@@ -8,7 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/text/language"
 
-	"github.com/vishenosik/devband-api-gateway/locales"
+	"github.com/vishenosik/devband-api-gateway/pkg/i18n"
+	locales "github.com/vishenosik/devband-api-gateway/pkg/i18n/test/locales"
 )
 
 func TestTranslate(t *testing.T) {
@@ -21,62 +22,62 @@ func TestTranslate(t *testing.T) {
 		want string
 	}{
 		{
-			name: "default locale is russian",
+			name: "default locale is english",
 			ctx:  context.Background(),
 			key:  "error.not_found",
-			want: "Ресурс не найден",
+			want: "Resource not found",
 		},
 		{
-			name: "nil context uses russian",
+			name: "nil context uses english",
 			ctx:  nil,
 			key:  "error.internal",
-			want: "Внутренняя ошибка",
+			want: "Internal error",
 		},
 		{
 			name: "russian not found",
-			ctx:  WithLocale(context.Background(), language.Russian),
+			ctx:  i18n.WithLocale(context.Background(), language.Russian),
 			key:  "error.not_found",
 			want: "Ресурс не найден",
 		},
 		{
 			name: "english not found",
-			ctx:  WithLocale(context.Background(), language.English),
+			ctx:  i18n.WithLocale(context.Background(), language.English),
 			key:  "error.not_found",
 			want: "Resource not found",
 		},
 		{
 			name: "russian validation",
-			ctx:  WithLocale(context.Background(), language.Russian),
+			ctx:  i18n.WithLocale(context.Background(), language.Russian),
 			key:  "error.validation",
 			want: "Ошибка валидации",
 		},
 		{
 			name: "english validation",
-			ctx:  WithLocale(context.Background(), language.English),
+			ctx:  i18n.WithLocale(context.Background(), language.English),
 			key:  "error.validation",
 			want: "Validation error",
 		},
 		{
 			name: "russian invalid request body",
-			ctx:  WithLocale(context.Background(), language.Russian),
+			ctx:  i18n.WithLocale(context.Background(), language.Russian),
 			key:  "error.invalid_request_body",
 			want: "Некорректное тело запроса",
 		},
 		{
 			name: "english invalid request body",
-			ctx:  WithLocale(context.Background(), language.English),
+			ctx:  i18n.WithLocale(context.Background(), language.English),
 			key:  "error.invalid_request_body",
 			want: "Invalid request body",
 		},
 		{
 			name: "missing key returns key",
-			ctx:  WithLocale(context.Background(), language.English),
+			ctx:  i18n.WithLocale(context.Background(), language.English),
 			key:  "error.unknown_key",
 			want: "error.unknown_key",
 		},
 		{
 			name: "missing key in russian returns key",
-			ctx:  WithLocale(context.Background(), language.Russian),
+			ctx:  i18n.WithLocale(context.Background(), language.Russian),
 			key:  "error.unknown_key",
 			want: "error.unknown_key",
 		},
@@ -85,15 +86,7 @@ func TestTranslate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tc.want, Translate(tc.ctx, tc.key))
+			require.Equal(t, tc.want, i18n.Translate(tc.ctx, locales.GetBundle(), tc.key))
 		})
 	}
-}
-
-func TestLoadBundleFromEmbeddedFS(t *testing.T) {
-	t.Parallel()
-
-	b, err := loadBundle(locales.FS)
-	require.NoError(t, err)
-	require.NotNil(t, b)
 }

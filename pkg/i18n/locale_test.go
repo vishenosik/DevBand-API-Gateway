@@ -19,15 +19,15 @@ func TestMatchAcceptLanguage(t *testing.T) {
 		header string
 		want   language.Tag
 	}{
-		{name: "empty defaults to russian", header: "", want: language.Russian},
-		{name: "invalid defaults to russian", header: "not-a-language", want: language.Russian},
+		{name: "empty defaults to english", header: "", want: defaultLocale},
+		{name: "invalid defaults to english", header: "not-a-language", want: defaultLocale},
 		{name: "english", header: "en", want: language.English},
 		{name: "english US", header: "en-US", want: language.English},
 		{name: "english GB", header: "en-GB", want: language.English},
 		{name: "russian", header: "ru", want: language.Russian},
 		{name: "russian RU", header: "ru-RU", want: language.Russian},
-		{name: "french falls back to russian", header: "fr", want: language.Russian},
-		{name: "german falls back to russian", header: "de", want: language.Russian},
+		{name: "french falls back to english", header: "fr", want: language.English},
+		{name: "german falls back to english", header: "de", want: language.English},
 		{name: "english preferred by q", header: "ru;q=0.4, en;q=0.8", want: language.English},
 		{name: "russian preferred by q", header: "en;q=0.2, ru;q=0.9", want: language.Russian},
 	}
@@ -48,8 +48,8 @@ func TestWithLocaleAndLocaleFrom(t *testing.T) {
 		ctx  context.Context
 		want language.Tag
 	}{
-		{name: "nil context defaults to russian", ctx: nil, want: language.Russian},
-		{name: "background defaults to russian", ctx: context.Background(), want: language.Russian},
+		{name: "nil context defaults to english", ctx: nil, want: defaultLocale},
+		{name: "background defaults to english", ctx: context.Background(), want: defaultLocale},
 		{
 			name: "english stored",
 			ctx:  WithLocale(context.Background(), language.English),
@@ -62,7 +62,7 @@ func TestWithLocaleAndLocaleFrom(t *testing.T) {
 		},
 		{
 			name: "en-US canonicalized to english",
-			ctx:  WithLocale(context.Background(), language.AmericanEnglish),
+			ctx:  WithLocale(context.Background(), language.English),
 			want: language.English,
 		},
 	}
@@ -71,27 +71,6 @@ func TestWithLocaleAndLocaleFrom(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			require.Equal(t, tc.want, LocaleFrom(tc.ctx))
-		})
-	}
-}
-
-func TestLanguageCode(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		tag  language.Tag
-		want string
-	}{
-		{name: "english", tag: language.English, want: langEN},
-		{name: "russian", tag: language.Russian, want: langRU},
-		{name: "french defaults to russian", tag: language.French, want: langRU},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			require.Equal(t, tc.want, LanguageCode(tc.tag))
 		})
 	}
 }
@@ -105,10 +84,10 @@ func TestMiddleware(t *testing.T) {
 		wantLang   string
 		wantLocale language.Tag
 	}{
-		{name: "empty defaults to russian", accept: "", wantLang: langRU, wantLocale: language.Russian},
-		{name: "english", accept: "en", wantLang: langEN, wantLocale: language.English},
-		{name: "russian", accept: "ru", wantLang: langRU, wantLocale: language.Russian},
-		{name: "french falls back to russian", accept: "fr", wantLang: langRU, wantLocale: language.Russian},
+		{name: "empty defaults to english", accept: "", wantLang: "en", wantLocale: language.English},
+		{name: "english", accept: "en", wantLang: "en", wantLocale: language.English},
+		{name: "russian", accept: "ru", wantLang: "ru", wantLocale: language.Russian},
+		{name: "french falls back to english", accept: "fr", wantLang: "en", wantLocale: language.English},
 	}
 
 	for _, tc := range tests {

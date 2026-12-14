@@ -76,7 +76,7 @@ func localizeError(ctx context.Context, err error) string {
 	if ok {
 		return xerrors.Localize(ctx, localizable)
 	}
-	return i18n.TranslateBundle(ctx, locales.GetBundle(), xerrors.ToI18nID(err))
+	return i18n.Translate(ctx, locales.GetBundle(), xerrors.ToI18nID(err))
 }
 
 func normalizeTransportError(err error) error {
@@ -91,7 +91,7 @@ func normalizeTransportError(err error) error {
 }
 
 func internalResponse(ctx context.Context) ErrorResponse {
-	msg := i18n.TranslateBundle(ctx, locales.GetBundle(), xerrors.ToI18nID(xerrors.ErrInternal))
+	msg := i18n.Translate(ctx, locales.GetBundle(), xerrors.ToI18nID(xerrors.ErrInternal))
 	return ErrorResponse{
 		Code:    http.StatusInternalServerError,
 		Message: msg,

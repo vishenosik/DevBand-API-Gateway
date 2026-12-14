@@ -42,8 +42,8 @@ func TestFromError(t *testing.T) {
 			wantStatus: http.StatusInternalServerError,
 			want: ErrorResponse{
 				Code:    http.StatusInternalServerError,
-				Message: "Внутренняя ошибка",
-				Details: "Внутренняя ошибка",
+				Message: "Internal error",
+				Details: "Internal error",
 			},
 		},
 		{

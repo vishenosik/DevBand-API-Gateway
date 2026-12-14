@@ -1,0 +1,29 @@
+["error.not_found"]
+other = "Resource not found"
+
+["error.conflict"]
+other = "Resource conflict"
+
+["error.validation"]
+other = "Validation error"
+
+["error.internal"]
+other = "Internal error"
+
+["error.invalid_request_body"]
+other = "Invalid request body"
+
+["error.invalid_id"]
+other = "Invalid identifier"
+
+["error.host_value_required"]
+other = "Host value is required"
+
+["error.endpoint_name_required"]
+other = "Endpoint name is required"
+
+["error.endpoint_path_required"]
+other = "Endpoint path is required"
+
+[message_id] 
+other = "Hello bitch {{.Name}}"

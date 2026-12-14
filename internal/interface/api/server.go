@@ -143,7 +143,7 @@ func WithWebSocketHandler(h http.Handler) Option {
 func presentGraphQLError(ctx context.Context, err error) *gqlerror.Error {
 	if err == nil {
 		return &gqlerror.Error{
-			Message: i18n.TranslateBundle(ctx, locales.GetBundle(), xerrors.ToI18nID(xerrors.ErrInternal)),
+			Message: i18n.Translate(ctx, locales.GetBundle(), xerrors.ToI18nID(xerrors.ErrInternal)),
 			Extensions: map[string]any{
 				"code": xerrors.ToGQLCode(xerrors.ErrInternal),
 			},
@@ -180,7 +180,7 @@ func localizePresentedError(ctx context.Context, err error) string {
 	if ok {
 		return xerrors.Localize(ctx, localizable)
 	}
-	return i18n.TranslateBundle(ctx, locales.GetBundle(), xerrors.ToI18nID(err))
+	return i18n.Translate(ctx, locales.GetBundle(), xerrors.ToI18nID(err))
 }
 
 func keepGraphQLClientError(err *gqlerror.Error) bool {

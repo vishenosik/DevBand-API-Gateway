@@ -42,7 +42,7 @@ func userError(ctx context.Context, err error) *generated.UserError {
 
 	i18nID := xerrors.ToI18nID(err)
 	return &generated.UserError{
-		Message: i18n.TranslateBundle(ctx, locales.GetBundle(), i18nID),
+		Message: i18n.Translate(ctx, locales.GetBundle(), i18nID),
 		Code:    xerrors.ToGQLCode(err),
 	}
 }

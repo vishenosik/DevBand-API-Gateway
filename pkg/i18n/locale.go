@@ -4,47 +4,46 @@ import (
 	"golang.org/x/text/language"
 )
 
-type localeKey struct{}
+var defaultLocale = language.English
 
-var matcher = language.NewMatcher([]language.Tag{
-	language.Russian,
+var supportedLocales = [...]language.Tag{
 	language.English,
-})
+	language.Russian,
+}
+
+var matcher = language.NewMatcher(SupportedLocales())
+
+func SupportedLocales() []language.Tag {
+	return supportedLocales[:]
+}
+
+func SupportedLocaleStrings() []string {
+	bases := make([]string, 0, len(SupportedLocales()))
+	for _, locale := range SupportedLocales() {
+		bases = append(bases, locale.String())
+	}
+	return bases
+}
 
 func MatchAcceptLanguage(header string) language.Tag {
 	if header == "" {
-		return language.Russian
+		return defaultLocale
 	}
 	tags, _, err := language.ParseAcceptLanguage(header)
 	if err != nil || len(tags) == 0 {
-		return language.Russian
+		return defaultLocale
 	}
 	tag, _, conf := matcher.Match(tags...)
 	if conf < language.High {
-		return language.Russian
+		return defaultLocale
 	}
-	return canonicalize(tag)
-}
+	for _, locale := range SupportedLocales() {
+		lbase, _ := locale.Base()
+		tbase, _ := tag.Base()
 
-func LanguageCode(tag language.Tag) string {
-	base, conf := tag.Base()
-	if conf == language.No {
-		return langRU
+		if lbase.String() == tbase.String() {
+			return locale
+		}
 	}
-	if base.String() == langEN {
-		return langEN
-	}
-	return langRU
-}
-
-func canonicalize(tag language.Tag) language.Tag {
-	if LanguageCode(tag) == langEN {
-		return language.English
-	}
-	return language.Russian
-}
-
-// SupportedLocaleStrings returns base language codes for embedded catalogs (en, ru).
-func SupportedLocaleStrings() []string {
-	return []string{langEN, langRU}
+	return defaultLocale
 }

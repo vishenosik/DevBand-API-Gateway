@@ -1,0 +1,26 @@
+["error.not_found"]
+other = "Ресурс не найден"
+
+["error.conflict"]
+other = "Конфликт ресурса"
+
+["error.validation"]
+other = "Ошибка валидации"
+
+["error.internal"]
+other = "Внутренняя ошибка"
+
+["error.invalid_request_body"]
+other = "Некорректное тело запроса"
+
+["error.invalid_id"]
+other = "Некорректный идентификатор"
+
+["error.host_value_required"]
+other = "Значение хоста не может быть пустым"
+
+["error.endpoint_name_required"]
+other = "Название эндпоинта не может быть пустым"
+
+["error.endpoint_path_required"]
+other = "Путь эндпоинта не может быть пустым"

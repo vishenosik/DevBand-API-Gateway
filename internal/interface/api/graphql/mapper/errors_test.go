@@ -37,7 +37,7 @@ func TestUserErrors(t *testing.T) {
 		},
 		{
 			name: "not found russian",
-			ctx:  context.Background(),
+			ctx:  i18n.WithLocale(context.Background(), language.Russian),
 			err:  xerrors.ErrNotFound,
 			want: []*generated.UserError{{
 				Message: "Ресурс не найден",
