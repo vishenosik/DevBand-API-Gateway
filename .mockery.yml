@@ -1,0 +1,25 @@
+all: false
+template: testify
+force-file-write: true
+formatter: goimports
+formatter-options:
+  goimports:
+    local-prefix: github.com/vishenosik/devband-api-gateway
+dir: '{{.InterfaceDir}}/mocks'
+filename: mocks.go
+pkgname: mocks
+structname: '{{.Mock}}{{.InterfaceName}}'
+recursive: false
+packages:
+  github.com/vishenosik/devband-api-gateway/internal/domain/repositories:
+    config:
+      all: true
+  github.com/vishenosik/devband-api-gateway/internal/app/interfaces:
+    interfaces:
+      ServiceUseCase:
+      HostUseCase:
+      EndpointUseCase:
+      MonitoringQueryUseCase:
+      GroupUseCase:
+      DutyUseCase:
+      WikiUseCase:

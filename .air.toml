@@ -1,0 +1,41 @@
+#:schema https://json.schemastore.org/any.json
+
+# Live reload for local development (task run-dev).
+# Rebuilds via task build-dev so ldflags stay in sync (ENV=dev).
+
+root = "."
+tmp_dir = "bin"
+env_files = [".env"]
+
+[build]
+  cmd = "task build-dev"
+  bin = "./bin/devband-api-gateway"
+  full_bin = "./bin/devband-api-gateway --level-debug"
+  include_ext = ["go", "env"]
+  exclude_dir = ["bin", "dist", "data", "docs", "deploy", "migrations", "sql", "vendor", ".git", ".task"]
+  exclude_regex = ["_test\\.go", "mocks"]
+  delay = 500
+  send_interrupt = true
+  kill_delay = "2s"
+  stop_on_error = false
+  log = "air.log"
+
+[log]
+  time = false
+
+[color]
+  main = "magenta"
+  watcher = "cyan"
+  build = "yellow"
+  runner = "green"
+
+[misc]
+  # tmp_dir is bin/ — do not wipe installed tools on exit
+  clean_on_exit = false
+
+[screen]
+  clear_on_rebuild = false
+  keep_scroll = true
+
+[proxy]
+  enabled = false

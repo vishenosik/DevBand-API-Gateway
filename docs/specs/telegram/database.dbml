@@ -1,0 +1,82 @@
+// Схема БД Telegram-уведомлений (devband-api-gateway)
+//
+// PostgreSQL — хранилище получателей и шаблонов.
+// Доставка выполняется in-process в devband-api-gateway
+// без отдельного telegram-gw и без Kafka-топика для Telegram.
+
+Project telegram_notifications {
+  database_type: 'PostgreSQL'
+  Note: '''
+    Конфигурация Telegram Bot API для уведомлений о смене статуса сервиса.
+
+    Модель (независимые сущности, без FK между собой):
+      telegram_chats     — получатели рассылки
+      telegram_templates — тела сообщений на Go text/template
+
+    Токен BotFather хранится только в TELEGRAM_BOT_TOKEN (env).
+    Offset getUpdates хранится в памяти процесса.
+
+    Runtime:
+      ServiceAlert
+        → выбрать шаблон (purpose = status_changed)
+        → отрендерить text/template
+        → отправить во все enabled чаты через Telegram Bot API
+      Чаты появляются только через /start <TELEGRAM_SUBSCRIBE_KEY> (getUpdates).
+  '''
+}
+
+Enum telegram_chat_type {
+  private    [note: 'Личный чат с пользователем']
+  group      [note: 'Обычная группа']
+  supergroup [note: 'Супергруппа']
+  channel    [note: 'Канал']
+}
+
+Enum telegram_template_purpose {
+  status_changed [note: 'Смена статуса сервиса (StatusChangedEvent)']
+}
+
+Table telegram_chats {
+  id uuid [pk, default: `gen_random_uuid()`]
+  chat_id bigint [not null, unique, note: 'Telegram chat_id; отрицательный для групп/каналов']
+  title varchar(512) [note: 'Отображаемое имя чата']
+  chat_type telegram_chat_type [note: 'Тип чата (из Telegram API / ручной ввод)']
+  username varchar(255) [note: 'Публичный @username, если есть']
+  enabled boolean [not null, default: true, note: 'false — чат исключается из рассылки']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz [note: 'Soft delete; NULL — запись активна']
+
+  indexes {
+    (enabled, deleted_at) [note: 'Выборка активных получателей при NotifyAlert']
+  }
+
+  Note: 'Получатель Telegram-уведомлений. Создаётся только командой /start <key>, не через REST POST /chats'
+}
+
+Table telegram_templates {
+  id uuid [pk, default: `gen_random_uuid()`]
+  purpose telegram_template_purpose [not null, unique, note: 'Ключ назначения шаблона']
+  name varchar(255) [not null, unique, note: 'Человекочитаемое имя, напр. status_changed']
+  body text [not null, note: 'Тело сообщения: синтаксис Go text/template']
+  enabled boolean [not null, default: true, note: 'false — шаблон не используется; без enabled-шаблона отправка пропускается']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz [note: 'Soft delete; NULL — запись активна']
+
+  Note: 'Шаблон уведомления. Данные рендера — поля ServiceAlert (+ производные helpers в README)'
+}
+
+TableGroup telegram_config [color: #2AABEE] {
+  telegram_chats
+  telegram_templates
+}
+
+// Доставка (in-process, не таблица и не Kafka)
+//
+// Путь: eventbus.Publish(ServiceAlert)
+//   → TelegramNotifier.NotifyAlert
+//
+// Telegram Bot API: POST https://api.telegram.org/bot{token}/sendMessage
+// Payload text = результат text/template.Execute(body, ServiceAlert)
+// Получатели = SELECT * FROM telegram_chats WHERE enabled AND deleted_at IS NULL

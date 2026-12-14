@@ -1,0 +1,1496 @@
+{
+  "info": {
+    "name": "DevBand API Gateway",
+    "description": "API for the devband-api-gateway polling service.\n\nDefault server: `http://localhost:8080` (`HTTP_ADDR`).\n\nLocale: send `Accept-Language: ru` or `en` (collection variable `locale`). Unsupported values fall back to Russian. Responses include `Content-Language`. REST errors are `{code, message, details}`.\n\nREST:\n- `GET /api/service/healthz` — liveness (`{\"status\":\"ok\"}`)\n- `GET /api/service/build` — build metadata\n- `GET /api/push/vapid-public-key` — VAPID public key\n- `POST /api/push/subscriptions` — save Web Push subscription\n- `DELETE /api/push/subscriptions` — remove Web Push subscription\n- `GET /api/telegram/bot` — bot status (`configured`, `bot_username`, `bot_id`; token is never returned)\n- `POST /api/telegram/bot/validate` — strict `getMe` check\n- `GET /api/telegram/chats` — list chats (created only via `/start <key>` in Telegram, not REST)\n- `PATCH /api/telegram/chats/{id}` — set `enabled`\n- `DELETE /api/telegram/chats/{id}` — soft-delete chat\n- `GET /api/telegram/templates` — list templates\n- `GET /api/telegram/templates/{purpose}` — get template (`purpose` currently `status_changed`)\n- `PUT /api/telegram/templates/{purpose}` — upsert template body/`enabled`\n- `POST /api/telegram/templates/{purpose}/preview` — render sample event text\n\nGraphQL: `POST /api/graphql`\n- Queries: `services`, `service`, `service_by_name`, `service_groups`, `service_group`, `service_state`, `latest_check_results`, `services_availability`\n- Mutations: `create_service`, `update_service`, `delete_service`, `create_service_group`, `update_service_group`, `delete_service_group`\n- Payload errors: `{ message, code, field, cause }` (localized `message`)\n\nOther:\n- `GET /ui/playground` — GraphQL Playground (development only)\n- `GET /ws` — dashboard WebSocket",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "description": "HTTP server base URL (HTTP_ADDR, default :8080)"
+    },
+    {
+      "key": "locale",
+      "value": "ru",
+      "description": "Accept-Language: ru or en"
+    },
+    {
+      "key": "service_id",
+      "value": "",
+      "description": "Last created or selected service ID"
+    },
+    {
+      "key": "serviceName",
+      "value": "example-service",
+      "description": "Service name for lookup queries"
+    },
+    {
+      "key": "group_id",
+      "value": "",
+      "description": "Last created or selected service group ID"
+    },
+    {
+      "key": "groupName",
+      "value": "example-group",
+      "description": "Service group name"
+    },
+    {
+      "key": "pushEndpoint",
+      "value": "https://push.example/subscription",
+      "description": "Web Push subscription endpoint"
+    },
+    {
+      "key": "telegram_chat_id",
+      "value": "",
+      "description": "Internal Telegram chat UUID from GET /api/telegram/chats"
+    },
+    {
+      "key": "template_purpose",
+      "value": "status_changed",
+      "description": "Telegram template purpose (only status_changed is valid)"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const locale = pm.collectionVariables.get('locale') || 'ru';",
+          "pm.request.headers.upsert({ key: 'Accept-Language', value: locale });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "REST",
+      "item": [
+        {
+          "name": "Service",
+          "item": [
+            {
+              "name": "Health Check",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/service/healthz",
+                "description": "Returns `{\"status\":\"ok\"}` with HTTP 200 when the server is up. Sets `Content-Language` from `Accept-Language`."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Accept-Language",
+                        "value": "ru"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/service/healthz"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    },
+                    {
+                      "key": "Content-Language",
+                      "value": "ru"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"ok\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('body status is ok', () => pm.expect(pm.response.json().status).to.eql('ok'));",
+                      "pm.test('Content-Language is set', () => {",
+                      "  pm.expect(pm.response.headers.get('Content-Language')).to.be.oneOf(['ru', 'en']);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Build Info",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/service/build",
+                "description": "Build metadata: service name, git commit/branch, Go version, env."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/service/build"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"service_name\": \"devband-api-gateway\",\n  \"build_date\": \"2026-09-30T00:00:00Z\",\n  \"git_branch\": \"main\",\n  \"git_commit\": \"abc1234\",\n  \"go_version\": \"go1.25\",\n  \"env\": \"dev\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('has service_name', () => pm.expect(pm.response.json().service_name).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Push",
+          "item": [
+            {
+              "name": "VAPID Public Key",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/push/vapid-public-key",
+                "description": "Public VAPID key for browser Web Push subscribe. HTTP 400 `{code,message,details}` when VAPID is not configured."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/push/vapid-public-key"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"public_key\": \"BNcRdreALRFXTkOOUH+8C1m8sDNTcACmrSBnhqbnkSiJIRrNtjS3UC7jxM12koVTosjFtLQCqqeU9oXmNcQJSHD=\"\n}"
+                },
+                {
+                  "name": "400 VAPID not configured (ru)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Accept-Language",
+                        "value": "ru"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/push/vapid-public-key"
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    },
+                    {
+                      "key": "Content-Language",
+                      "value": "ru"
+                    }
+                  ],
+                  "body": "{\n  \"code\": 400,\n  \"message\": \"Ошибка валидации\",\n  \"details\": \"Публичный ключ VAPID не настроен\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('has public_key', () => pm.expect(pm.response.json().public_key).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Subscribe",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"endpoint\": \"{{pushEndpoint}}\",\n  \"keys\": {\n    \"p256dh\": \"BNcRdreALRFXTkOOUH+8C1m8sDNTcACmrSBnhqbnkSiJIRrNtjS3UC7jxM12koVTosjFtLQCqqeU9oXmNcQJSHD=\",\n    \"auth\": \"tBHItJI5svbpez7KI4CCXg==\"\n  }\n}"
+                },
+                "url": "{{baseUrl}}/api/push/subscriptions",
+                "description": "Create or update a Web Push subscription. HTTP 201 `{id, endpoint, created_at, updated_at}`."
+              },
+              "response": [
+                {
+                  "name": "201 Created",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"endpoint\": \"https://push.example/subscription\",\n  \"keys\": {\n    \"p256dh\": \"BNcRdreALRFXTkOOUH+8C1m8sDNTcACmrSBnhqbnkSiJIRrNtjS3UC7jxM12koVTosjFtLQCqqeU9oXmNcQJSHD=\",\n    \"auth\": \"tBHItJI5svbpez7KI4CCXg==\"\n  }\n}"
+                    },
+                    "url": "{{baseUrl}}/api/push/subscriptions"
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"id\": \"11111111-1111-1111-1111-111111111111\",\n  \"endpoint\": \"https://push.example/subscription\",\n  \"created_at\": \"2026-09-30T12:00:00Z\",\n  \"updated_at\": \"2026-09-30T12:00:00Z\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                      "pm.test('returns id', () => pm.expect(pm.response.json().id).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Unsubscribe",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"endpoint\": \"{{pushEndpoint}}\"\n}"
+                },
+                "url": "{{baseUrl}}/api/push/subscriptions",
+                "description": "Remove a Web Push subscription by endpoint. HTTP 204."
+              },
+              "response": [
+                {
+                  "name": "204 No Content",
+                  "originalRequest": {
+                    "method": "DELETE",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"endpoint\": \"https://push.example/subscription\"\n}"
+                    },
+                    "url": "{{baseUrl}}/api/push/subscriptions"
+                  },
+                  "status": "No Content",
+                  "code": 204,
+                  "header": [],
+                  "body": ""
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Telegram",
+          "description": "Chats are created only via Telegram `/start <TELEGRAM_SUBSCRIBE_KEY>`. There is no REST POST /chats. Bot token is never returned.",
+          "item": [
+            {
+              "name": "Get Bot",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/telegram/bot",
+                "description": "`configured` from env. If a token is set, also returns `bot_username` / `bot_id` from `getMe`. Token is never returned."
+              },
+              "response": [
+                {
+                  "name": "200 configured",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/telegram/bot"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"configured\": true,\n  \"bot_username\": \"example_bot\",\n  \"bot_id\": 123456789\n}"
+                },
+                {
+                  "name": "200 not configured",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/telegram/bot"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"configured\": false\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('has configured', () => pm.expect(pm.response.json().configured).to.be.a('boolean'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Validate Bot",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/telegram/bot/validate",
+                "description": "Strict token check via Telegram `getMe`. HTTP 400 when the bot is not configured."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/telegram/bot/validate"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"configured\": true,\n  \"bot_username\": \"example_bot\",\n  \"bot_id\": 123456789\n}"
+                },
+                {
+                  "name": "400 bot not configured (ru)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Accept-Language",
+                        "value": "ru"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/telegram/bot/validate"
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    },
+                    {
+                      "key": "Content-Language",
+                      "value": "ru"
+                    }
+                  ],
+                  "body": "{\n  \"code\": 400,\n  \"message\": \"Ошибка валидации\",\n  \"details\": \"Telegram-бот не настроен\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200 or 400', () => {",
+                      "  pm.expect(pm.response.code).to.be.oneOf([200, 400]);",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test('configured is true', () => pm.expect(pm.response.json().configured).to.eql(true));",
+                      "} else {",
+                      "  pm.test('localized error body', () => {",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(400);",
+                      "    pm.expect(body.message).to.be.a('string');",
+                      "    pm.expect(body.details).to.be.a('string');",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "List Chats",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/telegram/chats",
+                "description": "List Telegram recipient chats. Saves the first chat id to `telegram_chat_id`."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/telegram/chats"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "[\n  {\n    \"id\": \"22222222-2222-2222-2222-222222222222\",\n    \"chat_id\": 10001,\n    \"title\": \"Ops\",\n    \"chat_type\": \"group\",\n    \"username\": \"ops_chat\",\n    \"enabled\": true,\n    \"created_at\": \"2026-09-30T12:00:00Z\",\n    \"updated_at\": \"2026-09-30T12:00:00Z\"\n  }\n]"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const chats = pm.response.json();",
+                      "pm.test('returns an array', () => pm.expect(chats).to.be.an('array'));",
+                      "if (chats?.length && chats[0].id) {",
+                      "  pm.collectionVariables.set('telegram_chat_id', chats[0].id);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Set Chat Enabled",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"enabled\": true\n}"
+                },
+                "url": "{{baseUrl}}/api/telegram/chats/{{telegram_chat_id}}",
+                "description": "Update only `enabled` for a chat. Set `telegram_chat_id` first (List Chats). HTTP 400 for an invalid UUID."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"enabled\": true\n}"
+                    },
+                    "url": "{{baseUrl}}/api/telegram/chats/22222222-2222-2222-2222-222222222222"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"id\": \"22222222-2222-2222-2222-222222222222\",\n  \"chat_id\": 10001,\n  \"title\": \"Ops\",\n  \"chat_type\": \"group\",\n  \"username\": \"ops_chat\",\n  \"enabled\": true,\n  \"created_at\": \"2026-09-30T12:00:00Z\",\n  \"updated_at\": \"2026-09-30T12:05:00Z\"\n}"
+                },
+                {
+                  "name": "400 invalid id (ru)",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Accept-Language",
+                        "value": "ru"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"enabled\": true\n}"
+                    },
+                    "url": "{{baseUrl}}/api/telegram/chats/not-a-uuid"
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    },
+                    {
+                      "key": "Content-Language",
+                      "value": "ru"
+                    }
+                  ],
+                  "body": "{\n  \"code\": 400,\n  \"message\": \"Некорректный идентификатор\",\n  \"details\": \"Некорректный идентификатор\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('returns enabled', () => pm.expect(pm.response.json().enabled).to.be.a('boolean'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Delete Chat",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/telegram/chats/{{telegram_chat_id}}",
+                "description": "Soft-delete a chat. HTTP 204. Set `telegram_chat_id` first."
+              },
+              "response": [
+                {
+                  "name": "204 No Content",
+                  "originalRequest": {
+                    "method": "DELETE",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/telegram/chats/22222222-2222-2222-2222-222222222222"
+                  },
+                  "status": "No Content",
+                  "code": 204,
+                  "header": [],
+                  "body": ""
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "List Templates",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/telegram/templates",
+                "description": "List Telegram message templates."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/telegram/templates"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "[\n  {\n    \"id\": \"33333333-3333-3333-3333-333333333333\",\n    \"purpose\": \"status_changed\",\n    \"name\": \"status_changed\",\n    \"body\": \"{{.ServiceName}}: {{.PreviousStatus}} → {{.Status}}\",\n    \"enabled\": true,\n    \"created_at\": \"2026-09-30T12:00:00Z\",\n    \"updated_at\": \"2026-09-30T12:00:00Z\"\n  }\n]"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('returns an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Get Template",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/telegram/templates/{{template_purpose}}",
+                "description": "Get one template by purpose. Only `status_changed` is valid; other values return HTTP 400."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/telegram/templates/status_changed"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"id\": \"33333333-3333-3333-3333-333333333333\",\n  \"purpose\": \"status_changed\",\n  \"name\": \"status_changed\",\n  \"body\": \"{{.ServiceName}}: {{.PreviousStatus}} → {{.Status}}\",\n  \"enabled\": true,\n  \"created_at\": \"2026-09-30T12:00:00Z\",\n  \"updated_at\": \"2026-09-30T12:00:00Z\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('has purpose', () => pm.expect(pm.response.json().purpose).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Upsert Template",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"status_changed\",\n  \"body\": \"placeholder\",\n  \"enabled\": true\n}"
+                },
+                "url": "{{baseUrl}}/api/telegram/templates/{{template_purpose}}",
+                "description": "Create or update template `name`, Go `text/template` `body`, and `enabled`. Pre-request injects the sample template so Postman does not interpolate `{{.Field}}`."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"name\": \"status_changed\",\n  \"body\": \"{{.ServiceName}}: {{.Status}}\",\n  \"enabled\": true\n}"
+                    },
+                    "url": "{{baseUrl}}/api/telegram/templates/status_changed"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"id\": \"33333333-3333-3333-3333-333333333333\",\n  \"purpose\": \"status_changed\",\n  \"name\": \"status_changed\",\n  \"body\": \"{{.ServiceName}}: {{.Status}}\",\n  \"enabled\": true,\n  \"created_at\": \"2026-09-30T12:00:00Z\",\n  \"updated_at\": \"2026-09-30T12:10:00Z\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = [",
+                      "  '{{- if .IsRecovery -}}',",
+                      "  '✅ {{.ServiceName}}: восстановлен ({{.PreviousStatus}} → {{.Status}})',",
+                      "  '{{- else -}}',",
+                      "  '⚠️ {{.ServiceName}}: {{.PreviousStatus}} → {{.Status}} ({{.Severity}})',",
+                      "  '{{- if .FailedProbes -}}',",
+                      "  'Недоступно: {{.FailedProbesList}}',",
+                      "  '{{- end -}}',",
+                      "  '{{- if .ActiveProbe -}}',",
+                      "  'Активная проба: {{.ActiveProbe}}',",
+                      "  '{{- end -}}',",
+                      "  '{{- end }}',",
+                      "  'Проверка: {{.CheckedAt.Format \"2006-01-02 15:04:05 MST\"}}'",
+                      "].join('\\n');",
+                      "pm.request.body.raw = JSON.stringify({ name: 'status_changed', body, enabled: true });"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('returns body', () => pm.expect(pm.response.json().body).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Preview Template",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"body\": \"placeholder\"\n}"
+                },
+                "url": "{{baseUrl}}/api/telegram/templates/{{template_purpose}}/preview",
+                "description": "Render the template against a sample `ServiceAlert`. Returns `{text}`. HTTP 400 for an invalid template."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"body\": \"{{.ServiceName}}: {{.PreviousStatus}} → {{.Status}}\"\n}"
+                    },
+                    "url": "{{baseUrl}}/api/telegram/templates/status_changed/preview"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"text\": \"example-service: down → healthy\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = [",
+                      "  '{{- if .IsRecovery -}}',",
+                      "  '✅ {{.ServiceName}}: восстановлен ({{.PreviousStatus}} → {{.Status}})',",
+                      "  '{{- else -}}',",
+                      "  '⚠️ {{.ServiceName}}: {{.PreviousStatus}} → {{.Status}} ({{.Severity}})',",
+                      "  '{{- end }}'",
+                      "].join('\\n');",
+                      "pm.request.body.raw = JSON.stringify({ body });"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('returns text', () => pm.expect(pm.response.json().text).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GraphQL",
+      "item": [
+        {
+          "name": "Queries",
+          "item": [
+            {
+              "name": "List Services",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ListServices {\n  services {\n    id\n    name\n    description\n    enabled\n    group_id\n    alerts_muted\n    alerts_muted_until\n    group {\n      id\n      name\n      description\n    }\n    state {\n      status\n      last_check_at\n    }\n  }\n}",
+                    "variables": ""
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "List all services. Optional `group_id` filter is on `List Services by Group`."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('no GraphQL errors', () => pm.expect(json.errors).to.be.undefined);",
+                      "const first = json?.data?.services?.[0];",
+                      "if (first?.id) {",
+                      "  pm.collectionVariables.set('service_id', first.id);",
+                      "  if (first.name) pm.collectionVariables.set('serviceName', first.name);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "List Services by Group",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ListServicesByGroup($group_id: ID) {\n  services(group_id: $group_id) {\n    id\n    name\n    group_id\n    group { id name }\n    state { status last_check_at }\n  }\n}",
+                    "variables": "{\n  \"group_id\": \"{{group_id}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "Filter `services` by `group_id`. Set `group_id` first."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Service by ID",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query GetService($id: ID!) {\n  service(id: $id) {\n    id\n    name\n    description\n    enabled\n    group_id\n    group {\n      id\n      name\n      description\n    }\n    ping_timeout_ms\n    poll_interval_sec\n    alerts_muted\n    alerts_muted_until\n    alert_after_failures\n    created_at\n    updated_at\n    hosts {\n      id\n      value\n      sort_order\n      enabled\n    }\n    endpoints {\n      id\n      name\n      path\n      enabled\n      expected_http_status_codes\n    }\n    state {\n      status\n      last_check_at\n      last_success_at\n      last_failure_at\n      active_host_id\n      active_endpoint_id\n      consecutive_failures\n      updated_at\n    }\n  }\n}",
+                    "variables": "{\n  \"id\": \"{{service_id}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "Set `service_id` collection variable before running. Missing service resolves to `null` (not a GraphQL error)."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Service by Name",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query GetServiceByName($name: String!) {\n  service_by_name(name: $name) {\n    id\n    name\n    description\n    enabled\n    group_id\n    group { id name }\n    ping_timeout_ms\n    poll_interval_sec\n    alerts_muted\n    alert_after_failures\n    hosts { id value }\n    endpoints {\n      id\n      name\n      path\n      expected_http_status_codes\n    }\n    state {\n      status\n      last_check_at\n    }\n  }\n}",
+                    "variables": "{\n  \"name\": \"{{serviceName}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql"
+              },
+              "response": []
+            },
+            {
+              "name": "List Service Groups",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ServiceGroups {\n  service_groups {\n    id\n    name\n    description\n    created_at\n    updated_at\n  }\n}",
+                    "variables": ""
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql"
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const first = json?.data?.service_groups?.[0];",
+                      "if (first?.id) {",
+                      "  pm.collectionVariables.set('group_id', first.id);",
+                      "  if (first.name) pm.collectionVariables.set('groupName', first.name);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Get Service Group",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ServiceGroup($id: ID!) {\n  service_group(id: $id) {\n    id\n    name\n    description\n    created_at\n    updated_at\n  }\n}",
+                    "variables": "{\n  \"id\": \"{{group_id}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "Set `group_id` first. Missing group resolves to `null`."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Service State",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query GetServiceState($service_id: ID!) {\n  service_state(service_id: $service_id) {\n    service_id\n    status\n    last_check_at\n    last_success_at\n    last_failure_at\n    active_host_id\n    active_endpoint_id\n    consecutive_failures\n    updated_at\n  }\n}",
+                    "variables": "{\n  \"service_id\": \"{{service_id}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql"
+              },
+              "response": []
+            },
+            {
+              "name": "Latest Check Results",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query LatestCheckResults($service_id: ID!, $limit: Int) {\n  latest_check_results(service_id: $service_id, limit: $limit) {\n    id\n    service_id\n    host_id\n    endpoint_id\n    check_run_id\n    url\n    status\n    http_status_code\n    latency_ms\n    error_message\n    checked_at\n  }\n}",
+                    "variables": "{\n  \"service_id\": \"{{service_id}}\",\n  \"limit\": 50\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "`error_message` is localized from `Accept-Language` (probe/runtime strings)."
+              },
+              "response": []
+            },
+            {
+              "name": "Services Availability",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ServicesAvailability($service_ids: [ID!]!, $from: Time!, $to: Time!) {\n  services_availability(service_ids: $service_ids, from: $from, to: $to) {\n    service_id\n    from\n    to\n    bucket_sec\n    uptime_percent\n    buckets {\n      started_at\n      ended_at\n      status\n      run_count\n      healthy_count\n      latency_ms_avg\n      latency_ms_max\n    }\n  }\n}",
+                    "variables": "{\n  \"service_ids\": [\"{{service_id}}\"],\n  \"from\": \"{{availability_from}}\",\n  \"to\": \"{{availability_to}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "Availability buckets for the last 24h (set in pre-request). Window must be 1 minute–7 days. `from`/`to` are RFC3339."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const to = new Date();",
+                      "const from = new Date(to.getTime() - 24 * 60 * 60 * 1000);",
+                      "pm.variables.set('availability_from', from.toISOString());",
+                      "pm.variables.set('availability_to', to.toISOString());"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Mutations",
+          "item": [
+            {
+              "name": "Create Service",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation CreateService($input: CreateServiceInput!) {\n  create_service(input: $input) {\n    service {\n      id\n      name\n      description\n      enabled\n      group_id\n      group { id name }\n      ping_timeout_ms\n      poll_interval_sec\n      alerts_muted\n      alerts_muted_until\n      alert_after_failures\n      hosts { id value sort_order enabled }\n      endpoints { id name path enabled expected_http_status_codes }\n      created_at\n      updated_at\n    }\n    errors {\n      message\n      code\n      field\n      cause\n    }\n  }\n}",
+                    "variables": "{\n  \"input\": {\n    \"name\": \"example-service\",\n    \"description\": \"Example monitored service\",\n    \"enabled\": true,\n    \"ping_timeout_ms\": 5000,\n    \"poll_interval_sec\": 30,\n    \"alerts_muted\": false,\n    \"alert_after_failures\": 1,\n    \"hosts\": [{ \"value\": \"https://example.com\", \"sort_order\": 0, \"enabled\": true }],\n    \"endpoints\": [{ \"name\": \"health\", \"path\": \"/health\", \"enabled\": true, \"expected_http_status_codes\": [200] }]\n  }\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "Optional `group_id` assigns the service to a group. `alerts_muted_until` is RFC3339. Empty `group_id` is omitted here; pass it after creating a group."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const payload = json?.data?.create_service;",
+                      "const service = payload?.service;",
+                      "if (service?.id) {",
+                      "  pm.collectionVariables.set('service_id', service.id);",
+                      "  pm.collectionVariables.set('serviceName', service.name);",
+                      "}",
+                      "pm.test('no payload errors', () => {",
+                      "  pm.expect(payload?.errors ?? []).to.eql([]);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Update Service",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation UpdateService($input: UpdateServiceInput!) {\n  update_service(input: $input) {\n    service {\n      id\n      name\n      description\n      enabled\n      group_id\n      group { id name }\n      ping_timeout_ms\n      poll_interval_sec\n      alerts_muted\n      alerts_muted_until\n      alert_after_failures\n      hosts { id value sort_order enabled }\n      endpoints { id name path enabled expected_http_status_codes }\n      updated_at\n    }\n    errors {\n      message\n      code\n      field\n      cause\n    }\n  }\n}",
+                    "variables": "{\n  \"input\": {\n    \"id\": \"{{service_id}}\",\n    \"name\": \"example-service\",\n    \"description\": \"Updated description\",\n    \"enabled\": true,\n    \"ping_timeout_ms\": 5000,\n    \"poll_interval_sec\": 60,\n    \"alerts_muted\": false,\n    \"alert_after_failures\": 2,\n    \"hosts\": [{ \"value\": \"https://example.com\", \"sort_order\": 0, \"enabled\": true }],\n    \"endpoints\": [{ \"name\": \"health\", \"path\": \"/healthz\", \"enabled\": true, \"expected_http_status_codes\": [200, 204] }]\n  }\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql",
+                "description": "Omitted fields are left unchanged. Empty string `group_id` unassigns the group."
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Service",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation DeleteService($id: ID!) {\n  delete_service(id: $id) {\n    success\n    errors {\n      message\n      code\n      field\n      cause\n    }\n  }\n}",
+                    "variables": "{\n  \"id\": \"{{service_id}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql"
+              },
+              "response": []
+            },
+            {
+              "name": "Create Service Group",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation CreateServiceGroup($input: CreateServiceGroupInput!) {\n  create_service_group(input: $input) {\n    group {\n      id\n      name\n      description\n      created_at\n      updated_at\n    }\n    errors {\n      message\n      code\n      field\n      cause\n    }\n  }\n}",
+                    "variables": "{\n  \"input\": {\n    \"name\": \"example-group\",\n    \"description\": \"Example service group\"\n  }\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql"
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const payload = json?.data?.create_service_group;",
+                      "const group = payload?.group;",
+                      "if (group?.id) {",
+                      "  pm.collectionVariables.set('group_id', group.id);",
+                      "  pm.collectionVariables.set('groupName', group.name);",
+                      "}",
+                      "pm.test('no payload errors', () => {",
+                      "  pm.expect(payload?.errors ?? []).to.eql([]);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Update Service Group",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation UpdateServiceGroup($input: UpdateServiceGroupInput!) {\n  update_service_group(input: $input) {\n    group {\n      id\n      name\n      description\n      updated_at\n    }\n    errors {\n      message\n      code\n      field\n      cause\n    }\n  }\n}",
+                    "variables": "{\n  \"input\": {\n    \"id\": \"{{group_id}}\",\n    \"name\": \"example-group\",\n    \"description\": \"Updated group description\"\n  }\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql"
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Service Group",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation DeleteServiceGroup($id: ID!) {\n  delete_service_group(id: $id) {\n    success\n    errors {\n      message\n      code\n      field\n      cause\n    }\n  }\n}",
+                    "variables": "{\n  \"id\": \"{{group_id}}\"\n}"
+                  }
+                },
+                "url": "{{baseUrl}}/api/graphql"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Workflows",
+          "description": "End-to-end scenarios. Run requests in order.",
+          "item": [
+            {
+              "name": "Full CRUD Flow",
+              "item": [
+                {
+                  "name": "1. Create Service Group",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "graphql",
+                      "graphql": {
+                        "query": "mutation CreateServiceGroup($input: CreateServiceGroupInput!) {\n  create_service_group(input: $input) {\n    group { id name }\n    errors { message code field cause }\n  }\n}",
+                        "variables": "{\n  \"input\": {\n    \"name\": \"workflow-group\",\n    \"description\": \"Created from Postman workflow\"\n  }\n}"
+                      }
+                    },
+                    "url": "{{baseUrl}}/api/graphql"
+                  },
+                  "response": [],
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "const json = pm.response.json();",
+                          "const group = json?.data?.create_service_group?.group;",
+                          "pm.test('group created', () => pm.expect(group?.id).to.be.a('string'));",
+                          "if (group?.id) pm.collectionVariables.set('group_id', group.id);"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "2. Create Service",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "graphql",
+                      "graphql": {
+                        "query": "mutation CreateService($input: CreateServiceInput!) {\n  create_service(input: $input) {\n    service {\n      id\n      name\n      group_id\n      hosts { id value }\n      endpoints { id name path expected_http_status_codes }\n    }\n    errors { message code field cause }\n  }\n}",
+                        "variables": "{\n  \"input\": {\n    \"name\": \"workflow-demo\",\n    \"description\": \"Created from Postman workflow\",\n    \"enabled\": true,\n    \"ping_timeout_ms\": 5000,\n    \"poll_interval_sec\": 30,\n    \"group_id\": \"{{group_id}}\",\n    \"alerts_muted\": false,\n    \"alert_after_failures\": 1,\n    \"hosts\": [{ \"value\": \"https://httpbin.org\", \"enabled\": true }],\n    \"endpoints\": [{ \"name\": \"status\", \"path\": \"/status/200\", \"enabled\": true, \"expected_http_status_codes\": [200] }]\n  }\n}"
+                      }
+                    },
+                    "url": "{{baseUrl}}/api/graphql"
+                  },
+                  "response": [],
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "const json = pm.response.json();",
+                          "const service = json?.data?.create_service?.service;",
+                          "pm.test('service created', () => pm.expect(service?.id).to.be.a('string'));",
+                          "pm.test('assigned to group', () => pm.expect(service?.group_id).to.eql(pm.collectionVariables.get('group_id')));",
+                          "pm.test('host created', () => pm.expect(service?.hosts?.length).to.be.greaterThan(0));",
+                          "pm.test('endpoint created', () => pm.expect(service?.endpoints?.length).to.be.greaterThan(0));",
+                          "if (service?.id) pm.collectionVariables.set('service_id', service.id);"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "3. Get Service with Relations",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "graphql",
+                      "graphql": {
+                        "query": "query GetService($id: ID!) {\n  service(id: $id) {\n    id\n    name\n    group_id\n    group { id name }\n    alerts_muted\n    alert_after_failures\n    hosts { id value }\n    endpoints { id name path expected_http_status_codes }\n    state { status last_check_at }\n  }\n}",
+                        "variables": "{\n  \"id\": \"{{service_id}}\"\n}"
+                      }
+                    },
+                    "url": "{{baseUrl}}/api/graphql"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "4. Cleanup — Delete Service",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "graphql",
+                      "graphql": {
+                        "query": "mutation DeleteService($id: ID!) {\n  delete_service(id: $id) {\n    success\n    errors { message code field cause }\n  }\n}",
+                        "variables": "{\n  \"id\": \"{{service_id}}\"\n}"
+                      }
+                    },
+                    "url": "{{baseUrl}}/api/graphql"
+                  },
+                  "response": [],
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "pm.test('service deleted', () => {",
+                          "  pm.expect(pm.response.json()?.data?.delete_service?.success).to.eql(true);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "5. Cleanup — Delete Group",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "graphql",
+                      "graphql": {
+                        "query": "mutation DeleteServiceGroup($id: ID!) {\n  delete_service_group(id: $id) {\n    success\n    errors { message code field cause }\n  }\n}",
+                        "variables": "{\n  \"id\": \"{{group_id}}\"\n}"
+                      }
+                    },
+                    "url": "{{baseUrl}}/api/graphql"
+                  },
+                  "response": [],
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "pm.test('group deleted', () => {",
+                          "  pm.expect(pm.response.json()?.data?.delete_service_group?.success).to.eql(true);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

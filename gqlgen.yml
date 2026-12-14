@@ -1,0 +1,123 @@
+schema:
+  - internal/interface/api/graphql/schema/*.graphqls
+
+exec:
+  filename: internal/interface/api/graphql/generated/generated.go
+  package: generated
+
+model:
+  filename: internal/interface/api/graphql/generated/models_gen.go
+  package: generated
+
+resolver:
+  layout: follow-schema
+  dir: internal/interface/api/graphql/resolver
+  package: resolver
+  filename_template: "{name}.resolvers.go"
+
+models:
+  Time:
+    model:
+      - github.com/99designs/gqlgen/graphql.Time
+  Service:
+    fields:
+      hosts:
+        resolver: true
+      endpoints:
+        resolver: true
+      state:
+        resolver: true
+      group:
+        resolver: true
+  UpdateServiceInput:
+    fields:
+      group_id:
+        type: "github.com/99designs/gqlgen/graphql.Omittable[*string]"
+      alerts_muted_until:
+        type: "github.com/vishenosik/devband-api-gateway/internal/interface/api/graphql/generated.OmittableTime"
+  Query:
+    fields:
+      service_by_name:
+        fieldName: ServiceByName
+      service_groups:
+        fieldName: ServiceGroups
+      service_group:
+        fieldName: ServiceGroup
+      service_state:
+        fieldName: ServiceState
+      latest_check_results:
+        fieldName: LatestCheckResults
+      services_availability:
+        fieldName: ServicesAvailability
+      duty_members:
+        fieldName: DutyMembers
+      duty_calendar:
+        fieldName: DutyCalendar
+      duty_today:
+        fieldName: DutyToday
+      wiki_tree:
+        fieldName: WikiTree
+      wiki_document:
+        fieldName: WikiDocument
+  Mutation:
+    fields:
+      create_service:
+        fieldName: CreateService
+      update_service:
+        fieldName: UpdateService
+      delete_service:
+        fieldName: DeleteService
+      create_service_group:
+        fieldName: CreateServiceGroup
+      update_service_group:
+        fieldName: UpdateServiceGroup
+      delete_service_group:
+        fieldName: DeleteServiceGroup
+      create_duty_member:
+        fieldName: CreateDutyMember
+      update_duty_member:
+        fieldName: UpdateDutyMember
+      delete_duty_member:
+        fieldName: DeleteDutyMember
+      set_duty:
+        fieldName: SetDuty
+      set_duty_week:
+        fieldName: SetDutyWeek
+      clear_duty:
+        fieldName: ClearDuty
+      clear_duty_week:
+        fieldName: ClearDutyWeek
+      swap_duties:
+        fieldName: SwapDuties
+      set_vacation:
+        fieldName: SetVacation
+      clear_vacation:
+        fieldName: ClearVacation
+      set_holiday:
+        fieldName: SetHoliday
+      clear_holiday:
+        fieldName: ClearHoliday
+      create_wiki_section:
+        fieldName: CreateWikiSection
+      update_wiki_section:
+        fieldName: UpdateWikiSection
+      delete_wiki_section:
+        fieldName: DeleteWikiSection
+      create_wiki_document:
+        fieldName: CreateWikiDocument
+      update_wiki_document:
+        fieldName: UpdateWikiDocument
+      delete_wiki_document:
+        fieldName: DeleteWikiDocument
+  Endpoint:
+    fields:
+      expected_http_status_codes:
+        fieldName: ExpectedHTTPStatusCodes
+  ServiceEndpointInput:
+    fields:
+      expected_http_status_codes:
+        fieldName: ExpectedHTTPStatusCodes
+  CheckResult:
+    fields:
+      http_status_code:
+        fieldName: HTTPStatusCode

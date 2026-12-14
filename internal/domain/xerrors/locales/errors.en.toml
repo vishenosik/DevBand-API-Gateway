@@ -1,0 +1,203 @@
+["errors.validation"]
+other = "Validation error"
+
+["errors.not_found"]
+other = "Resource not found"
+
+["errors.auth"]
+other = "Authentication error"
+
+["errors.permission"]
+other = "Permission error"
+
+["errors.conflict"]
+other = "Resource conflict"
+
+["errors.dependency"]
+other = "Dependency error"
+
+["errors.rate_limit"]
+other = "Rate limit error"
+
+["errors.timeout"]
+other = "Timeout error"
+
+["errors.internal"]
+other = "Internal error"
+
+["base.nil_id"]
+other = "Object identifier is required"
+
+["base.created_at_required"]
+other = "Object created_at is required"
+
+["base.updated_at_required"]
+other = "Object updated_at is required"
+
+["base.created_at_after_updated_at"]
+other = "Object created_at must be before updated_at"
+
+["common.empty_name"]
+other = "Name for entity '{{.Entity}}' cannot be empty"
+
+["common.invalid_name"]
+other = "Name '{{.Name}}' for entity '{{.Entity}}' is invalid"
+
+["common.invalid_id"]
+other = "Invalid identifier"
+
+["common.invalid_request_body"]
+other = "Invalid request body"
+
+["hosts.value_required"]
+other = "Host value is required"
+
+["services.ping_timeout_invalid"]
+other = "Ping timeout must be greater than zero"
+
+["services.poll_interval_invalid"]
+other = "Poll interval must be greater than zero"
+
+["services.alert_after_failures_invalid"]
+other = "Alert after failures must be at least 1"
+
+["services.must_have_host_and_endpoint"]
+other = "Service must have at least one host and one endpoint"
+
+["services.duplicate_endpoint_name"]
+other = "Endpoint name '{{.Name}}' is duplicated"
+
+["services.limit_reached"]
+other = "Service limit of {{.Limit}} has been reached"
+
+["push.endpoint_required"]
+other = "Push endpoint is required"
+
+["push.p256dh_required"]
+other = "Push p256dh key is required"
+
+["push.auth_required"]
+other = "Push auth secret is required"
+
+["push.vapid_not_configured"]
+other = "VAPID public key is not configured"
+
+["telegram.chat_id_required"]
+other = "Telegram chat ID is required"
+
+["telegram.chat_type_invalid"]
+other = "Telegram chat type is invalid"
+
+["telegram.title_too_long"]
+other = "Telegram chat title is too long"
+
+["telegram.purpose_invalid"]
+other = "Telegram template purpose is invalid"
+
+["telegram.template_body_required"]
+other = "Telegram template body is required"
+
+["telegram.template_invalid"]
+other = "Telegram template is invalid"
+
+["monitoring.to_must_be_after_from"]
+other = "Range end must be after range start"
+
+["monitoring.window_too_short"]
+other = "Time window must be at least 1 minute"
+
+["monitoring.window_too_long"]
+other = "Time window must not exceed 7 days"
+
+["endpoints.path_required"]
+other = "Path is required"
+
+["endpoints.path_must_start_with_slash"]
+other = "Path must start with slash"
+
+["endpoints.expected_http_status_codes_required"]
+other = "Expected HTTP status codes are required"
+
+["endpoints.expected_http_status_code_invalid"]
+other = "Expected HTTP status code '{{.Code}}' is invalid"
+
+["duty.member_on_vacation"]
+other = "Duty member is on vacation"
+
+["duty.display_name_required"]
+other = "Duty member display name is required"
+
+["duty.display_name_too_long"]
+other = "Duty member display name is too long"
+
+["duty.telegram_username_invalid"]
+other = "Telegram username is invalid"
+
+["duty.member_role_invalid"]
+other = "Duty member role is invalid"
+
+["duty.member_id_required"]
+other = "Duty member ID is required"
+
+["duty.date_required"]
+other = "Duty date is required"
+
+["duty.entry_kind_invalid"]
+other = "Duty entry kind is invalid"
+
+["duty.holiday_date_required"]
+other = "Holiday date is required"
+
+["duty.holiday_name_required"]
+other = "Holiday name is required"
+
+["duty.holiday_name_too_long"]
+other = "Holiday name is too long"
+
+["duty.holiday_timestamps_required"]
+other = "Holiday created_at and updated_at are required"
+
+["duty.holiday_created_after_updated"]
+other = "Holiday created_at must be before updated_at"
+
+["duty.invalid_date"]
+other = "Invalid date '{{.Date}}'"
+
+["duty.date_range_inverted"]
+other = "Date range end must be on or after start"
+
+["duty.date_range_too_long"]
+other = "Date range must not exceed {{.MaxDays}} days"
+
+["duty.invalid_notify_time"]
+other = "Invalid notify time '{{.Time}}'"
+
+["wiki.title_required"]
+other = "Wiki title is required"
+
+["wiki.title_too_long"]
+other = "Wiki title is too long"
+
+["wiki.content_invalid"]
+other = "Wiki document content is invalid"
+
+["wiki.parent_cycle"]
+other = "Wiki section parent would create a cycle"
+
+["media.storage_not_configured"]
+other = "Object storage is not configured"
+
+["media.required"]
+other = "A file is required"
+
+["media.too_large"]
+other = "File is larger than 8 MB"
+
+["media.filename_invalid"]
+other = "File name is invalid"
+
+["media.key_invalid"]
+other = "Media key is invalid"
+
+["media.kind_invalid"]
+other = "Media kind must be images or files"

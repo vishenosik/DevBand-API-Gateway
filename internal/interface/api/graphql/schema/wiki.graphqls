@@ -1,0 +1,75 @@
+type WikiSection {
+  id: ID!
+  parent_id: ID
+  title: String!
+  sort_order: Int!
+  created_at: Time!
+  updated_at: Time!
+}
+
+type WikiDocumentSummary {
+  id: ID!
+  section_id: ID!
+  title: String!
+  updated_at: Time!
+}
+
+type WikiDocument {
+  id: ID!
+  section_id: ID!
+  title: String!
+  content: String!
+  created_at: Time!
+  updated_at: Time!
+}
+
+type WikiTree {
+  sections: [WikiSection!]!
+  documents: [WikiDocumentSummary!]!
+}
+
+type WikiSectionPayload {
+  section: WikiSection
+  errors: [UserError!]!
+}
+
+type WikiDocumentPayload {
+  document: WikiDocument
+  errors: [UserError!]!
+}
+
+input CreateWikiSectionInput {
+  parent_id: ID
+  title: String!
+}
+
+input UpdateWikiSectionInput {
+  id: ID!
+  title: String!
+}
+
+input CreateWikiDocumentInput {
+  section_id: ID!
+  title: String!
+  content: String
+}
+
+input UpdateWikiDocumentInput {
+  id: ID!
+  title: String
+  content: String
+}
+
+extend type Query {
+  wiki_tree: WikiTree!
+  wiki_document(id: ID!): WikiDocument
+}
+
+extend type Mutation {
+  create_wiki_section(input: CreateWikiSectionInput!): WikiSectionPayload!
+  update_wiki_section(input: UpdateWikiSectionInput!): WikiSectionPayload!
+  delete_wiki_section(id: ID!): DeletePayload!
+  create_wiki_document(input: CreateWikiDocumentInput!): WikiDocumentPayload!
+  update_wiki_document(input: UpdateWikiDocumentInput!): WikiDocumentPayload!
+  delete_wiki_document(id: ID!): DeletePayload!
+}

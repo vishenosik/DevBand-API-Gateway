@@ -1,0 +1,333 @@
+scalar Time
+
+enum ServiceStatus {
+  HEALTHY
+  DEGRADED
+  DOWN
+  UNKNOWN
+}
+
+enum CheckStatus {
+  OK
+  TIMEOUT
+  ERROR
+}
+
+type Service {
+  id: ID!
+  name: String
+  description: String
+  enabled: Boolean
+  ping_timeout_ms: Int
+  poll_interval_sec: Int
+  group_id: ID
+  group: ServiceGroup
+  alerts_muted: Boolean
+  alerts_muted_until: Time
+  alert_after_failures: Int
+  created_at: Time
+  updated_at: Time
+  hosts: [Host!]
+  endpoints: [Endpoint!]
+  state: ServiceState
+}
+
+type ServiceGroup {
+  id: ID!
+  name: String!
+  description: String
+  created_at: Time
+  updated_at: Time
+}
+
+type ServiceGroupPayload {
+  group: ServiceGroup
+  errors: [UserError!]!
+}
+
+type Host {
+  id: ID!
+  service_id: ID!
+  value: String
+  sort_order: Int
+  enabled: Boolean
+  created_at: Time
+  updated_at: Time
+}
+
+type Endpoint {
+  id: ID!
+  service_id: ID!
+  name: String
+  path: String
+  enabled: Boolean
+  expected_http_status_codes: [Int!]
+  created_at: Time
+  updated_at: Time
+}
+
+type ServiceState {
+  service_id: ID!
+  status: ServiceStatus!
+  last_check_at: Time
+  last_success_at: Time
+  last_failure_at: Time
+  active_host_id: ID
+  active_endpoint_id: ID
+  consecutive_failures: Int!
+  updated_at: Time!
+}
+
+type CheckResult {
+  id: ID!
+  service_id: ID!
+  host_id: ID!
+  endpoint_id: ID!
+  check_run_id: ID!
+  url: String!
+  status: CheckStatus!
+  http_status_code: Int
+  latency_ms: Int
+  error_message: String
+  checked_at: Time!
+}
+
+type AvailabilityBucket {
+  started_at: Time!
+  ended_at: Time!
+  status: ServiceStatus!
+  run_count: Int!
+  healthy_count: Int!
+  latency_ms_avg: Int
+  latency_ms_max: Int
+}
+
+type ServiceAvailability {
+  service_id: ID!
+  from: Time!
+  to: Time!
+  bucket_sec: Int!
+  uptime_percent: Float!
+  buckets: [AvailabilityBucket!]!
+}
+
+type ServicePayload {
+  service: Service
+  errors: [UserError!]!
+}
+
+type DeletePayload {
+  success: Boolean!
+  errors: [UserError!]!
+}
+
+type UserError {
+  message: String!
+  code: String!
+  field: String
+  cause: String
+}
+
+input ServiceHostInput {
+  id: ID
+  value: String
+  sort_order: Int = 0
+  enabled: Boolean = true
+}
+
+input ServiceEndpointInput {
+  id: ID
+  name: String
+  path: String
+  enabled: Boolean = true
+  expected_http_status_codes: [Int!] = [200]
+}
+
+input CreateServiceInput {
+  name: String!
+  description: String
+  enabled: Boolean = true
+  ping_timeout_ms: Int = 5000
+  poll_interval_sec: Int = 30
+  group_id: ID
+  alerts_muted: Boolean = false
+  alerts_muted_until: Time
+  alert_after_failures: Int = 1
+  hosts: [ServiceHostInput!]!
+  endpoints: [ServiceEndpointInput!]!
+}
+
+input CreateServiceGroupInput {
+  name: String!
+  description: String
+}
+
+input UpdateServiceInput {
+  id: ID!
+  name: String
+  description: String
+  enabled: Boolean
+  ping_timeout_ms: Int
+  poll_interval_sec: Int
+  group_id: ID
+  alerts_muted: Boolean
+  alerts_muted_until: Time
+  alert_after_failures: Int
+  hosts: [ServiceHostInput!]
+  endpoints: [ServiceEndpointInput!]
+}
+
+input UpdateServiceGroupInput {
+  id: ID!
+  name: String
+  description: String
+}
+
+enum DutyMemberRole {
+  DEV
+  QA
+}
+
+type DutyMember {
+  id: ID!
+  display_name: String!
+  telegram_username: String
+  role: DutyMemberRole!
+  enabled: Boolean!
+  created_at: Time!
+  updated_at: Time!
+}
+
+type DutyAssignment {
+  member: DutyMember!
+  role: DutyMemberRole!
+}
+
+type DutyDay {
+  date: String!
+  weekday: Int!
+  is_weekend: Boolean!
+  is_holiday: Boolean!
+  holiday_name: String
+  assignments: [DutyAssignment!]!
+  vacations: [DutyMember!]!
+}
+
+type DutyCalendar {
+  from: String!
+  to: String!
+  days: [DutyDay!]!
+  members: [DutyMember!]!
+}
+
+type DutyToday {
+  date: String!
+  assignments: [DutyAssignment!]!
+}
+
+type DutyMemberPayload {
+  member: DutyMember
+  errors: [UserError!]!
+}
+
+type DutyCalendarPayload {
+  calendar: DutyCalendar
+  errors: [UserError!]!
+}
+
+type DutyDayPayload {
+  day: DutyDay
+  errors: [UserError!]!
+}
+
+input CreateDutyMemberInput {
+  display_name: String!
+  telegram_username: String
+  role: DutyMemberRole!
+  enabled: Boolean = true
+}
+
+input UpdateDutyMemberInput {
+  id: ID!
+  display_name: String
+  telegram_username: String
+  role: DutyMemberRole
+  enabled: Boolean
+}
+
+input SetDutyInput {
+  date: String!
+  member_id: ID!
+}
+
+input SetDutyWeekInput {
+  date: String!
+  member_id: ID!
+}
+
+input ClearDutyInput {
+  date: String!
+  role: DutyMemberRole!
+}
+
+input ClearDutyWeekInput {
+  date: String!
+  role: DutyMemberRole!
+}
+
+input SwapDutiesInput {
+  date_a: String!
+  date_b: String!
+}
+
+input SetVacationInput {
+  member_id: ID!
+  from: String!
+  to: String!
+}
+
+input ClearVacationInput {
+  member_id: ID!
+  from: String!
+  to: String!
+}
+
+input SetHolidayInput {
+  date: String!
+  name: String
+}
+
+type Query {
+  services(group_id: ID): [Service!]!
+  service(id: ID!): Service
+  service_by_name(name: String!): Service
+  service_groups: [ServiceGroup!]!
+  service_group(id: ID!): ServiceGroup
+  service_state(service_id: ID!): ServiceState
+  latest_check_results(service_id: ID!, limit: Int = 50): [CheckResult!]!
+  services_availability(service_ids: [ID!]!, from: Time!, to: Time!): [ServiceAvailability!]!
+  duty_members: [DutyMember!]!
+  duty_calendar(from: String!, to: String!): DutyCalendar!
+  duty_today: DutyToday!
+}
+
+type Mutation {
+  create_service(input: CreateServiceInput!): ServicePayload!
+  update_service(input: UpdateServiceInput!): ServicePayload!
+  delete_service(id: ID!): DeletePayload!
+  create_service_group(input: CreateServiceGroupInput!): ServiceGroupPayload!
+  update_service_group(input: UpdateServiceGroupInput!): ServiceGroupPayload!
+  delete_service_group(id: ID!): DeletePayload!
+  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload!
+  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload!
+  delete_duty_member(id: ID!): DeletePayload!
+  set_duty(input: SetDutyInput!): DutyDayPayload!
+  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload!
+  clear_duty(input: ClearDutyInput!): DutyDayPayload!
+  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload!
+  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload!
+  set_vacation(input: SetVacationInput!): DutyCalendarPayload!
+  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload!
+  set_holiday(input: SetHolidayInput!): DutyDayPayload!
+  clear_holiday(date: String!): DutyDayPayload!
+}

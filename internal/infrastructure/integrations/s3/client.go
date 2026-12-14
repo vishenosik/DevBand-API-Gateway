@@ -1,0 +1,139 @@
+package s3
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
+
+	"github.com/vishenosik/devband-api-gateway/internal/config"
+	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
+	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+)
+
+type client struct {
+	api    *s3.Client
+	bucket string
+}
+
+func New(ctx context.Context, cfg config.S3Config, bucket string) (repositories.ObjectStore, error) {
+	bucket = strings.TrimSpace(bucket)
+	if bucket == "" {
+		return nil, nil //nolint:nilnil
+	}
+
+	opts := []func(*awsconfig.LoadOptions) error{
+		awsconfig.WithRegion(cfg.Region),
+	}
+	if cfg.AccessKey != "" || cfg.SecretKey != "" {
+		opts = append(opts, awsconfig.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, ""),
+		))
+	}
+
+	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("load aws config: %w", err)
+	}
+
+	api := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+		o.UsePathStyle = cfg.UsePathStyle
+		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
+		if endpoint := strings.TrimSpace(cfg.Endpoint); endpoint != "" {
+			o.BaseEndpoint = aws.String(endpoint)
+		}
+	})
+
+	store := &client{api: api, bucket: bucket}
+	if err := store.ensureBucket(ctx); err != nil {
+		return nil, err
+	}
+	return store, nil
+}
+
+func (c *client) ensureBucket(ctx context.Context) error {
+	_, err := c.api.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(c.bucket)})
+	if err == nil {
+		return nil
+	}
+	_, err = c.api.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(c.bucket)})
+	if err == nil {
+		return nil
+	}
+	var already *types.BucketAlreadyOwnedByYou
+	var exists *types.BucketAlreadyExists
+	if errors.As(err, &already) || errors.As(err, &exists) {
+		return nil
+	}
+	return fmt.Errorf("ensure s3 bucket %s: %w", c.bucket, err)
+}
+
+func (c *client) Put(ctx context.Context, object repositories.PutObject) error {
+	input := &s3.PutObjectInput{
+		Bucket:      aws.String(c.bucket),
+		Key:         aws.String(object.Key),
+		Body:        object.Body,
+		ContentType: aws.String(object.ContentType),
+	}
+	if object.Size > 0 {
+		input.ContentLength = aws.Int64(object.Size)
+	}
+	if _, err := c.api.PutObject(ctx, input); err != nil {
+		return fmt.Errorf("put s3 object: %w", err)
+	}
+	return nil
+}
+
+func (c *client) Get(ctx context.Context, key string) (*repositories.StoredObject, error) {
+	out, err := c.api.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(c.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, xerrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("get s3 object: %w", err)
+	}
+
+	contentType := "application/octet-stream"
+	if out.ContentType != nil && *out.ContentType != "" {
+		contentType = *out.ContentType
+	}
+	var size int64
+	if out.ContentLength != nil {
+		size = *out.ContentLength
+	}
+
+	return &repositories.StoredObject{
+		Key:         key,
+		ContentType: contentType,
+		Size:        size,
+		Body:        out.Body,
+	}, nil
+}
+
+func isNotFound(err error) bool {
+	var nsk *types.NoSuchKey
+	if errors.As(err, &nsk) {
+		return true
+	}
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.ErrorCode() {
+		case "NoSuchKey", "NotFound", "NoSuchBucket":
+			return true
+		}
+	}
+	return false
+}
+
+var _ repositories.ObjectStore = (*client)(nil)

@@ -1,0 +1,28 @@
+{
+  "version": "3.0.0",
+  "darkMode": true,
+  "gridEnabling": false,
+  "currentViewName": null,
+  "defaultView": {
+    "detailLevel": "All",
+    "relationshipMode": "All",
+    "tablePositions": [
+      {
+        "name": "telegram_chats",
+        "schemaName": "public",
+        "x": 520,
+        "y": 40
+      },
+      {
+        "name": "telegram_templates",
+        "schemaName": "public",
+        "x": 409.624646780169,
+        "y": 421.3139923002361
+      }
+    ],
+    "tableGroupCollapseStates": [],
+    "stickyNoteLayouts": [],
+    "referencePaths": []
+  },
+  "views": {}
+}

@@ -1,0 +1,203 @@
+["errors.validation"]
+other = "Ошибка валидации"
+
+["errors.not_found"]
+other = "Ресурс не найден"
+
+["errors.auth"]
+other = "Ошибка аутентификации"
+
+["errors.permission"]
+other = "Ошибка прав доступа"
+
+["errors.conflict"]
+other = "Конфликт ресурса"
+
+["errors.dependency"]
+other = "Ошибка зависимости"
+
+["errors.rate_limit"]
+other = "Ошибка лимита запросов"
+
+["errors.timeout"]
+other = "Ошибка таймаута"
+
+["errors.internal"]
+other = "Внутренняя ошибка"
+
+["base.nil_id"]
+other = "Идентификатор объекта не может быть пустым"
+
+["base.created_at_required"]
+other = "Дата создания объекта не может быть пустой"
+
+["base.updated_at_required"]
+other = "Дата обновления объекта не может быть пустой"
+
+["base.created_at_after_updated_at"]
+other = "Дата создания объекта должна быть до даты обновления"
+
+["common.empty_name"]
+other = "Название для сущности '{{.Entity}}' не может быть пустым"
+
+["common.invalid_name"]
+other = "Название '{{.Name}}' для сущности '{{.Entity}}' не прошло валидацию"
+
+["common.invalid_id"]
+other = "Некорректный идентификатор"
+
+["common.invalid_request_body"]
+other = "Некорректное тело запроса"
+
+["hosts.value_required"]
+other = "Значение хоста не может быть пустым"
+
+["services.ping_timeout_invalid"]
+other = "Таймаут пинга должен быть больше нуля"
+
+["services.poll_interval_invalid"]
+other = "Интервал опроса должен быть больше нуля"
+
+["services.alert_after_failures_invalid"]
+other = "Число неудачных проверок для оповещения должно быть не меньше 1"
+
+["services.must_have_host_and_endpoint"]
+other = "У сервиса должен быть хотя бы один хост и один эндпоинт"
+
+["services.duplicate_endpoint_name"]
+other = "Название эндпоинта '{{.Name}}' повторяется"
+
+["services.limit_reached"]
+other = "Достигнут лимит сервисов: {{.Limit}}"
+
+["push.endpoint_required"]
+other = "Адрес подписки на push-уведомления не может быть пустым"
+
+["push.p256dh_required"]
+other = "Ключ p256dh не может быть пустым"
+
+["push.auth_required"]
+other = "Секрет auth не может быть пустым"
+
+["push.vapid_not_configured"]
+other = "Публичный ключ VAPID не настроен"
+
+["telegram.chat_id_required"]
+other = "Идентификатор чата Telegram не может быть пустым"
+
+["telegram.chat_type_invalid"]
+other = "Тип чата Telegram некорректен"
+
+["telegram.title_too_long"]
+other = "Название чата Telegram слишком длинное"
+
+["telegram.purpose_invalid"]
+other = "Назначение шаблона Telegram некорректно"
+
+["telegram.template_body_required"]
+other = "Текст шаблона Telegram не может быть пустым"
+
+["telegram.template_invalid"]
+other = "Шаблон Telegram некорректен"
+
+["monitoring.to_must_be_after_from"]
+other = "Конец диапазона должен быть позже начала"
+
+["monitoring.window_too_short"]
+other = "Временное окно должно быть не меньше 1 минуты"
+
+["monitoring.window_too_long"]
+other = "Временное окно не должно превышать 7 дней"
+
+["endpoints.path_required"]
+other = "Путь эндпоинта не может быть пустым"
+
+["endpoints.path_must_start_with_slash"]
+other = "Путь эндпоинта должен начинаться с '/'"
+
+["endpoints.expected_http_status_codes_required"]
+other = "Коды ожидаемых HTTP статусов не могут быть пустыми"
+
+["endpoints.expected_http_status_code_invalid"]
+other = "Код ожидаемого HTTP статуса '{{.Code}}' не прошел валидацию"
+
+["duty.member_on_vacation"]
+other = "Дежурный находится в отпуске"
+
+["duty.display_name_required"]
+other = "Имя дежурного не может быть пустым"
+
+["duty.display_name_too_long"]
+other = "Имя дежурного слишком длинное"
+
+["duty.telegram_username_invalid"]
+other = "Некорректное имя пользователя Telegram"
+
+["duty.member_role_invalid"]
+other = "Некорректная роль дежурного"
+
+["duty.member_id_required"]
+other = "Идентификатор дежурного обязателен"
+
+["duty.date_required"]
+other = "Дата дежурства обязательна"
+
+["duty.entry_kind_invalid"]
+other = "Некорректный тип записи дежурства"
+
+["duty.holiday_date_required"]
+other = "Дата праздника обязательна"
+
+["duty.holiday_name_required"]
+other = "Название праздника обязательно"
+
+["duty.holiday_name_too_long"]
+other = "Название праздника слишком длинное"
+
+["duty.holiday_timestamps_required"]
+other = "Даты создания и обновления праздника обязательны"
+
+["duty.holiday_created_after_updated"]
+other = "Дата создания праздника должна быть раньше даты обновления"
+
+["duty.invalid_date"]
+other = "Некорректная дата '{{.Date}}'"
+
+["duty.date_range_inverted"]
+other = "Конец диапазона дат должен быть не раньше начала"
+
+["duty.date_range_too_long"]
+other = "Диапазон дат не должен превышать {{.MaxDays}} дней"
+
+["duty.invalid_notify_time"]
+other = "Некорректное время уведомления '{{.Time}}'"
+
+["wiki.title_required"]
+other = "Название раздела или документа вики обязательно"
+
+["wiki.title_too_long"]
+other = "Название раздела или документа вики слишком длинное"
+
+["wiki.content_invalid"]
+other = "Содержимое документа вики некорректно"
+
+["wiki.parent_cycle"]
+other = "Родительский раздел вики образует цикл"
+
+["media.storage_not_configured"]
+other = "Хранилище файлов не настроено"
+
+["media.required"]
+other = "Файл обязателен"
+
+["media.too_large"]
+other = "Файл больше 8 МБ"
+
+["media.filename_invalid"]
+other = "Имя файла некорректно"
+
+["media.key_invalid"]
+other = "Ключ файла некорректен"
+
+["media.kind_invalid"]
+other = "Тип медиа должен быть images или files"

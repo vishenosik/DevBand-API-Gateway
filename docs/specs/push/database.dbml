@@ -1,0 +1,49 @@
+// Схема БД Web Push-уведомлений (devband-api-gateway)
+//
+// PostgreSQL — хранилище browser push-подписок.
+// Доставка выполняется in-process через Web Push Protocol (VAPID).
+
+Project push_notifications {
+  database_type: 'PostgreSQL'
+  Note: '''
+    Подписки браузера для Web Push при смене статуса сервиса.
+
+    Модель:
+      push_subscriptions — endpoint + ключи шифрования (p256dh, auth)
+
+    Runtime:
+      StatusChangedEvent
+        → VAPID keys из env
+        → list push_subscriptions
+        → SendNotification по каждой подписке
+  '''
+}
+
+Table push_subscriptions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  endpoint text [not null, unique, note: 'URL push-сервиса браузера']
+  p256dh text [not null, note: 'Клиентский публичный ключ (ECDH)']
+  auth text [not null, note: 'Auth secret подписки']
+  user_agent text [note: 'User-Agent клиента при подписке']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (updated_at) [name: 'push_subscriptions_updated_at_idx', note: 'Сортировка по последнему обновлению']
+  }
+
+  Note: 'Browser push-подписка. Upsert по endpoint'
+}
+
+TableGroup push_config [color: #FF6B35] {
+  push_subscriptions
+}
+
+// Доставка (in-process)
+//
+// Путь: compositePublisher.PublishStatusChanged
+//   → PushNotifier.NotifyStatusChanged
+//
+// VAPID: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT (env)
+// Payload: JSON StatusChangedEvent
+// Получатели = SELECT * FROM push_subscriptions

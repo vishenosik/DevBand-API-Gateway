@@ -1,0 +1,204 @@
+# Структура проекта
+# Каждая папка содержит описание и опционально последовательность вложенных папок.
+
+root:
+  description: Корень Go-модуля. Содержит конфигурацию сборки, миграции, SQL-запросы и точки входа.
+
+  children:
+    cmd:
+      description: Точки входа приложения. Каждый сервис — отдельная подпапка с единственным main.go.
+      children:
+        devband-api-gateway:
+          description: Entry point for the DevBand API gateway — HTTP server (GraphQL + REST), health-check polling worker, and status publisher. Contains di-container and application logic.
+
+    pkg:
+      description: Публичные переиспользуемые пакеты, доступные для импорта извне модуля.
+      children:
+        logs:
+          description: Structured logging wrapper around slog — dev/prod modes, ECS schema, trace ID integration.
+        eventbus:
+          description: In-process pub/sub bus for domain events — buffered fan-out from publishers to subscribers.
+        i18n:
+          description: Localization bundle, Accept-Language matching, and HTTP middleware for translating API error messages.
+
+    locales:
+      description: Embedded go-i18n TOML catalogs (en/ru) for API error messages.
+
+    internal:
+      description: Весь прикладной код, недоступный для импорта извне. Организован по слоям луковичной архитектуры.
+      children:
+
+        app:
+          description: Прикладной слой — сценарии использования, оркестрация домена и инфраструктуры. Реализует CQRS.
+          children:
+
+            command:
+              description: Write-side — команды изменения состояния (Create, Update, Delete) с DTO входа и результата.
+
+            query:
+              description: Read-side — запросы чтения (GetById, GetAll) с параметрами и типами результата.
+
+            common:
+              description: Прикладные read-модели (Result/DTO), возвращаемые use case'ами наружу, без доменных типов.
+
+            mapper:
+              description: Преобразование доменных сущностей в прикладные Result/DTO.
+
+            interfaces:
+              description: Интерфейсы сервисов приложения — порты для transport-слоя и тестовых моков.
+              children:
+                mocks:
+                  description: Generated testify mocks of application service ports (ServiceUseCase, HostUseCase, EndpointUseCase, GroupUseCase, MonitoringQueryUseCase) produced by mockery for unit tests.
+
+            services:
+              description: Реализация use case'ов — idempotency, валидация, вызов репозиториев, read-after-write.
+              children:
+                service:
+                  description: Service aggregate use cases — CRUD and lifecycle for Service, Host, and Endpoint.
+                group:
+                  description: Service group use cases — CRUD for named groups that organize services.
+                monitoring:
+                  description: Monitoring use cases — queries and orchestration of service health state.
+                dashboard:
+                  description: Dashboard snapshot query use case for WebSocket clients.
+                poller:
+                  description: Polling worker use case — schedules probes, aggregates results, publishes status.
+                push:
+                  description: Web Push subscription management and ServiceAlert notification delivery.
+                alerting:
+                  description: Alert policy use case — mute, failure threshold, one notification per incident, publishes ServiceAlert.
+                telegram:
+                  description: Telegram module — Bot API client setup, /start key chats, templates, and ServiceAlert delivery. Depends on chat/template repositories.
+                cleanup:
+                  description: Background worker that deletes check_results older than the configured retention, independent of the poller.
+                duty:
+                  description: On-call duty calendar use cases — members, daily and weekly assignments, vacations, holidays, and workday reminder publishing.
+                wiki:
+                  description: Wiki section and document use cases — nested section tree, document CRUD, and tree listing.
+                media:
+                  description: Shared object-store media use cases — upload and download images and files into separate buckets.
+
+            wrappers:
+              description: Application-layer decorators around use cases.
+              children:
+                publisher:
+                  description: Decorator that publishes domain events (ServiceUpdated) after successful service CRUD writes.
+                retryer:
+                  description: Decorator that retries failed health-check probes with bounded Fibonacci backoff.
+
+        config:
+          description: Конфигурация приложения — загрузка из env/flags, build metadata, окружение.
+          children:
+            tags:
+              description: Build-time ldflags variables — service name, git commit, branch, env.
+
+        domain:
+          description: Доменный слой — ядро бизнес-логики. Не зависит от других слоёв, фреймворков и БД.
+          children:
+
+            entities:
+              description: Доменные сущности и агрегаты (Service, Group, Host, Endpoint, ServiceState, CheckResult), фабрики, валидация, Validated*-обёртки для записи.
+
+            repositories:
+              description: Порты (интерфейсы) репозиториев и интеграций — контракты персистентности и polling (ServiceState, CheckResult, StatusPublisher, Prober), которые реализует infrastructure.
+              children:
+                mocks:
+                  description: Generated testify mocks of domain repository and integration ports (Service/Group/Host/Endpoint/State/CheckResult/Push repositories, Prober, EventPub/EventSub, PushNotifier) produced by mockery for unit tests.
+
+            xerrors:
+              description: Localizable domain errors — sentinels, ToGQLCode/ToHTTPStatus/ToI18nID, and embedded en/ru catalogs under locales/.
+              children:
+                locales:
+                  description: Embedded go-i18n TOML catalogs for xerrors message IDs (errors.en.toml, errors.ru.toml).
+
+            events:
+              description: Domain facts — DomainEvent interface, ServiceStateUpdated, and related event types.
+
+        infrastructure:
+          description: Инфраструктурный слой — технические адаптеры (БД, внешние API). Реализует интерфейсы domain.
+          children:
+            db:
+              description: Доступ к базе данных и реализации репозиториев.
+              children:
+                sqlc:
+                  description: Сгенерированный sqlc-код (не редактировать вручную) — типобезопасные SQL-запросы и модели строк БД.
+                postgres:
+                  description: Адаптеры репозиториев на pgx + sqlc — Service, Host, Endpoint, ServiceState, CheckResult, PushSubscription, AlertState, Telegram; маппинг domain ↔ БД, read-after-write.
+            integrations:
+              description: Доступ к внешним API и реализации интеграций.
+              children:
+                http:
+                  description: HTTP health-check prober — executes endpoint probes and collects results.
+                realtime:
+                  description: WebSocket hub and composite status publisher for realtime broadcast.
+                webpush:
+                  description: Web Push (VAPID) sender — delivers browser push notifications to stored subscriptions.
+                telegram:
+                  description: Telegram Bot API client — getMe, getUpdates, sendMessage, and alert notifier.
+                s3:
+                  description: AWS S3-compatible object store client (MinIO locally) — put and get objects in configured image and file buckets.
+
+        interface:
+          description: Слой доставки — взаимодействие с внешним миром (HTTP REST, GraphQL и т.д.).
+          children:
+            api:
+              description: API-транспорт приложения — HTTP server (Chi), маршрутизация GraphQL и REST.
+              children:
+                graphql:
+                  description: GraphQL transport with gqlgen — schema, resolvers, and generated code.
+                  children:
+                    schema:
+                      description: GraphQL schema definitions (.graphqls) — types, queries, and mutations, including the duty calendar.
+                    resolver:
+                      description: gqlgen resolvers — wire GraphQL operations to application services.
+                    generated:
+                      description: gqlgen-generated code (do not edit manually) — models and executable schema.
+                    mapper:
+                      description: Mapping between GraphQL types and application Result/DTO.
+                rest:
+                  description: HTTP REST handlers (Chi) — routes, JSON binding, calls to application services.
+                  children:
+                    dto:
+                      description: HTTP request/response models and error DTOs, separated from domain and application layer.
+                ws:
+                  description: WebSocket HTTP handler and wire-format encoding.
+                  children:
+                    dto:
+                      description: WebSocket message DTOs and mapping from dashboard snapshot to the client wire format.
+
+    migrations:
+      description: SQL-миграции схемы БД (goose) — monitoring config and runtime tables.
+
+    sql:
+      description: Исходники SQL-запросов для генерации кода через sqlc.
+      children:
+        queries:
+          description: Именованные SQL-запросы по сущностям (services, hosts, endpoints, service_groups, service_states, check_results, push_subscriptions, alert_states, telegram, duty).
+
+    deploy:
+      description: Docker-образы и compose-файлы для локальной разработки и self-host.
+      children:
+        postgres:
+          description: PostgreSQL deployment assets.
+          children:
+            init:
+              description: Init scripts for PostgreSQL container — user/database bootstrap.
+
+    docs:
+      description: Документация проекта — спецификации, API-коллекции, диаграммы.
+      children:
+        postman:
+          description: Postman collection for manual API testing.
+        specs:
+          description: Architecture overview and feature specifications — one folder per functional area.
+          children:
+            polling:
+              description: Monitoring / polling specs — README, DBML, dbdiagram for services, hosts, endpoints, states, and check results.
+            alerting:
+              description: Alert policy specs — mute, failure threshold, one notification per incident, ServiceAlert.
+            push:
+              description: Web Push specs — README, DBML, dbdiagram for browser subscriptions and VAPID delivery.
+            telegram:
+              description: Telegram notification specs — README, DBML, dbdiagram for chats, templates, and Bot API delivery.
+        src:
+          description: Source diagrams and visual assets (Excalidraw).

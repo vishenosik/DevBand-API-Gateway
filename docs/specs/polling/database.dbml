@@ -1,0 +1,152 @@
+// Схема БД polling / мониторинга (devband-api-gateway)
+//
+// PostgreSQL — хранилище конфигурации и результатов health-check.
+// Публикует StatusChangedEvent (in-process eventbus) при смене статуса.
+
+Project polling_service {
+  database_type: 'PostgreSQL'
+  Note: '''
+    Конфигурация мониторинга и результаты health-check.
+
+    Модель:
+      service → endpoints (список, независимо)
+      service → hosts   (плоский список fallback, независимо)
+
+    Порядок поллинга = комбинации (host × endpoint):
+      hosts: по sort_order (меньше = раньше)
+      endpoints: без явного порядка
+
+    Пример (1 endpoint, 3 hosts):
+      1. api.example.com/api/v4/ping
+      2. standby.example.com/api/v4/ping
+      3. 192.168.1.10:8080/api/v4/ping
+
+    URL = host.value + endpoint.path
+  '''
+}
+
+Table services {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name varchar(255) [not null, unique, note: 'Имя сервиса, напр. payments-api']
+  description text
+  enabled boolean [not null, default: true]
+  ping_timeout_ms int [not null, default: 5000, note: 'Таймаут HTTP-запроса, мс']
+  poll_interval_sec int [not null, default: 30, note: 'Интервал фонового поллинга, сек']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz [note: 'Soft delete; NULL — запись активна']
+
+  Note: 'Мониторимый сервис верхнего уровня'
+}
+
+Table endpoints {
+  id uuid [pk, default: `gen_random_uuid()`]
+  service_id uuid [not null, ref: > services.id]
+  name varchar(255) [not null, note: 'Имя эндпоинта, напр. ping']
+  path varchar(512) [not null, note: 'Путь проверки, напр. /api/v4/ping']
+  enabled boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz [note: 'Soft delete; NULL — запись активна']
+
+  indexes {
+    (service_id, name) [unique]
+  }
+
+  Note: 'HTTP-путь проверки. Не связан с hosts — комбинируется при поллинге'
+}
+
+Table hosts {
+  id uuid [pk, default: `gen_random_uuid()`]
+  service_id uuid [not null, ref: > services.id]
+  value varchar(512) [not null, note: 'Домен или ip:port']
+  sort_order int [not null, default: 0, note: 'Порядок опроса среди хостов сервиса; меньше = раньше']
+  enabled boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz [note: 'Soft delete; NULL — запись активна']
+
+  indexes {
+    (service_id, sort_order)
+  }
+
+  Note: 'Плоский список fallback-хостов сервиса. Не связано с endpoints'
+}
+
+TableGroup monitoring_config [color: #4A90D9] {
+  services
+  endpoints
+  hosts
+}
+
+Enum service_status {
+  healthy  [note: 'Все пробы успешны']
+  degraded [note: 'Хотя бы одна проба успешна, но не все']
+  down     [note: 'Все пробы недоступны']
+  unknown  [note: 'Проверка ещё не выполнялась']
+}
+
+Table service_states {
+  service_id uuid [pk, ref: - services.id]
+  status service_status [not null, default: 'unknown']
+  last_check_at timestamptz
+  last_success_at timestamptz
+  last_failure_at timestamptz
+  active_host_id uuid [ref: > hosts.id, note: 'Хост последней успешной пробы']
+  active_endpoint_id uuid [ref: > endpoints.id, note: 'Эндпоинт последней успешной пробы']
+  consecutive_failures int [not null, default: 0]
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: 'Агрегированное состояние; персистентно между перезапусками'
+}
+
+Enum check_status {
+  ok
+  timeout
+  error
+}
+
+Table check_results {
+  id uuid [pk, default: `gen_random_uuid()`]
+  service_id uuid [not null, ref: > services.id]
+  host_id uuid [not null, ref: > hosts.id]
+  endpoint_id uuid [not null, ref: > endpoints.id]
+  check_run_id uuid [not null, note: 'Группирует результаты одного цикла проверки']
+  url varchar(1024) [not null, note: 'host.value + endpoint.path']
+  status check_status [not null]
+  http_status_code int
+  response_body text [note: 'Обрезается приложением до лимита']
+  latency_ms int
+  error_message text
+  checked_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (service_id, checked_at)
+    (service_id, check_run_id)
+    (host_id, endpoint_id, checked_at)
+  }
+
+  Note: 'Результат одной пробы: комбинация host + endpoint'
+}
+
+TableGroup runtime [color: #7B68EE] {
+  service_states
+  check_results
+}
+
+// StatusChangedEvent (async, не таблица)
+//
+// Публикуется poller'ом при смене агрегированного статуса.
+// In-process eventbus (no Kafka in this self-hosted gateway).
+//
+// {
+//   "event_id": "uuid",
+//   "service_id": "uuid",
+//   "service_name": "payments-api",
+//   "status": "degraded",
+//   "previous_status": "healthy",
+//   "severity": "warn",
+//   "failed_probes": ["api.example.com/api/v4/ping"],
+//   "active_probe": "standby.example.com/api/v4/ping",
+//   "checked_at": "2026-08-12T10:00:00Z"
+// }
