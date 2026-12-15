@@ -1,6 +1,7 @@
 package logs
 
 import (
+	"context"
 	"log/slog"
 	"testing"
 
@@ -24,7 +25,7 @@ func TestNewLoggerDevUsesDebugLevel(t *testing.T) {
 		EnableDebug: true,
 	})
 	require.NotNil(t, logger)
-	require.True(t, logger.Enabled(nil, slog.LevelDebug))
+	require.True(t, logger.Enabled(context.TODO(), slog.LevelDebug))
 }
 
 func TestNewLoggerProductionAddsAppFields(t *testing.T) {
@@ -36,6 +37,6 @@ func TestNewLoggerProductionAddsAppFields(t *testing.T) {
 		EnableDebug: false,
 	})
 	require.NotNil(t, logger)
-	require.False(t, logger.Enabled(nil, slog.LevelDebug))
-	require.True(t, logger.Enabled(nil, slog.LevelInfo))
+	require.False(t, logger.Enabled(context.TODO(), slog.LevelDebug))
+	require.True(t, logger.Enabled(context.TODO(), slog.LevelInfo))
 }
