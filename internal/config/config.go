@@ -20,6 +20,7 @@ type Config struct {
 	Services ServicesConfig
 	Duty     DutyConfig
 	S3       S3Config
+	Auth     AuthConfig
 }
 
 type AddrParam uint16
@@ -31,6 +32,34 @@ func (a AddrParam) String() string {
 type ServerConfig struct {
 	// HTTP server listen address.
 	Addr AddrParam `env:"HTTP_ADDR" env-default:"8080"`
+}
+
+// AuthConfig configures optional Keycloak OIDC JWT validation.
+// When KeycloakURL is empty, authentication is disabled (local/dev without Keycloak).
+type AuthConfig struct {
+	// KeycloakURL is the Keycloak base URL (issuer base), e.g. http://localhost:8155.
+	KeycloakURL string `env:"KEYCLOAK_URL"`
+	// KeycloakRealm is the realm name, e.g. devband.
+	KeycloakRealm string `env:"KEYCLOAK_REALM" env-default:"devband"`
+	// KeycloakClientID is the expected audience / authorized party (public SPA client).
+	KeycloakClientID string `env:"KEYCLOAK_CLIENT_ID" env-default:"devband"`
+	// KeycloakInsecureSkipVerify is whether to skip certificate verification.
+	KeycloakInsecureSkipVerify bool `env:"KEYCLOAK_INSECURE_SKIP_VERIFY" env-default:"false"`
+}
+
+// Enabled reports whether JWT authentication is required.
+func (c AuthConfig) Enabled() bool {
+	return strings.TrimSpace(c.KeycloakURL) != ""
+}
+
+// IssuerURL returns the OIDC issuer URL: {KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}.
+func (c AuthConfig) IssuerURL() string {
+	base := strings.TrimRight(strings.TrimSpace(c.KeycloakURL), "/")
+	realm := strings.TrimSpace(c.KeycloakRealm)
+	if base == "" || realm == "" {
+		return ""
+	}
+	return base + "/realms/" + realm
 }
 
 type DatabaseConfig struct {
@@ -112,6 +141,17 @@ func (c Config) LogValue() slog.Value {
 		slog.Any("services", c.Services),
 		slog.Any("duty", c.Duty),
 		slog.Any("s3", c.S3),
+		slog.Any("auth", c.Auth),
+	)
+}
+
+func (c AuthConfig) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.Bool("enabled", c.Enabled()),
+		slog.String("realm", c.KeycloakRealm),
+		slog.String("client_id", c.KeycloakClientID),
+		slog.String("issuer", c.IssuerURL()),
+		slog.Bool("insecure_skip_verify", c.KeycloakInsecureSkipVerify),
 	)
 }
 

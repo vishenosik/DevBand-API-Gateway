@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
 	"github.com/vishenosik/devband-api-gateway/internal/app/command"
 	"github.com/vishenosik/devband-api-gateway/internal/app/query"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
@@ -425,7 +424,7 @@ func (r *queryResolver) LatestCheckResults(ctx context.Context, serviceID string
 }
 
 // ServicesAvailability is the resolver for the services_availability field.
-func (r *queryResolver) ServicesAvailability(ctx context.Context, serviceIds []string, from, to time.Time) ([]*generated.ServiceAvailability, error) {
+func (r *queryResolver) ServicesAvailability(ctx context.Context, serviceIds []string, from time.Time, to time.Time) ([]*generated.ServiceAvailability, error) {
 	ids := make([]uuid.UUID, len(serviceIds))
 	for i, raw := range serviceIds {
 		id, err := gqlmapper.ParseID(raw)
@@ -455,7 +454,7 @@ func (r *queryResolver) DutyMembers(ctx context.Context) ([]*generated.DutyMembe
 }
 
 // DutyCalendar is the resolver for the duty_calendar field.
-func (r *queryResolver) DutyCalendar(ctx context.Context, from, to string) (*generated.DutyCalendar, error) {
+func (r *queryResolver) DutyCalendar(ctx context.Context, from string, to string) (*generated.DutyCalendar, error) {
 	result, err := r.DutyUC.Calendar(ctx, &query.DutyCalendarQuery{From: from, To: to})
 	if err != nil {
 		return nil, err
