@@ -35,6 +35,7 @@ func NewApp() *App {
 	)
 	gqlServer := api.NewServer(
 		di.Config(),
+		di.TokenVerifier(),
 		api.WithGraphQLHandler(gqlResolver),
 		api.WithRestHandler(di.PushUseCase(), di.TelegramUseCase(), di.MediaUseCase()),
 		api.WithWebSocketHandler(ws.NewHandler(di.RealtimeHub())),

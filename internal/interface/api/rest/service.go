@@ -18,3 +18,10 @@ func buildInfoHandler(w http.ResponseWriter, r *http.Request) error {
 	render.JSON(w, r, dto.NewBuildInfoResponse(config.GetBuildInfo()))
 	return nil
 }
+
+func keycloakHandler(auth config.AuthConfig) Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		render.JSON(w, r, dto.NewKeycloakResponse(auth))
+		return nil
+	}
+}

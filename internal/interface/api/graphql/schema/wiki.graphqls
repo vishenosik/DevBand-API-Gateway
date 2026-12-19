@@ -61,15 +61,15 @@ input UpdateWikiDocumentInput {
 }
 
 extend type Query {
-  wiki_tree: WikiTree!
-  wiki_document(id: ID!): WikiDocument
+  wiki_tree: WikiTree! @require(permission: "wiki.view")
+  wiki_document(id: ID!): WikiDocument @require(permission: "wiki.view")
 }
 
 extend type Mutation {
-  create_wiki_section(input: CreateWikiSectionInput!): WikiSectionPayload!
-  update_wiki_section(input: UpdateWikiSectionInput!): WikiSectionPayload!
-  delete_wiki_section(id: ID!): DeletePayload!
-  create_wiki_document(input: CreateWikiDocumentInput!): WikiDocumentPayload!
-  update_wiki_document(input: UpdateWikiDocumentInput!): WikiDocumentPayload!
-  delete_wiki_document(id: ID!): DeletePayload!
+  create_wiki_section(input: CreateWikiSectionInput!): WikiSectionPayload! @require(permission: "wiki.edit")
+  update_wiki_section(input: UpdateWikiSectionInput!): WikiSectionPayload! @require(permission: "wiki.edit")
+  delete_wiki_section(id: ID!): DeletePayload! @require(permission: "wiki.edit")
+  create_wiki_document(input: CreateWikiDocumentInput!): WikiDocumentPayload! @require(permission: "wiki.edit")
+  update_wiki_document(input: UpdateWikiDocumentInput!): WikiDocumentPayload! @require(permission: "wiki.edit")
+  delete_wiki_document(id: ID!): DeletePayload! @require(permission: "wiki.edit")
 }

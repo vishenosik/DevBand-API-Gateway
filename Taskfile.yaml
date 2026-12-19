@@ -258,19 +258,38 @@ tasks:
 
   test:run-unit-tests:
     desc: "🧪 Run unit-tests"
+    vars: 
+      DIRS: $(go list -buildvcs=false ./... | grep -E "internal|pkg" | grep -v mocks | grep -v gen | grep -v generated | grep -v mock | grep -v sqlc)
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - |
+        echo "🧪 Running unit-tests "
+        go test \
+        -v -cover -buildvcs=false \
+        -coverprofile={{.COVERAGE_FILE}} \
+        {{.DIRS}}
+
+  test:run-package:
+    desc: "🧪 Run unit-tests for a package (path via arguments)"
+    vars:
+      DIRS: "{{.CLI_ARGS}}"
     cmds:
       - |
         echo "🧪 Running unit-tests "
         go test \
         -v -cover -buildvcs=false \
         -coverprofile={{.COVERAGE_FILE}} \
-        $(go list -buildvcs=false ./... | grep -E "internal|pkg" | grep -v mocks | grep -v gen | grep -v generated | grep -v mock | grep -v sqlc)
+        {{.DIRS}}
+      - go tool cover -html="{{.COVERAGE_FILE}}"
 
   test:coverage:
     desc: "☂️  Generates coverage html after testing"
     deps:
       - test:run-unit-tests
-    cmd: go tool cover -html="{{.COVERAGE_FILE}}"
+    cmds: 
+      - go tool cover -html="{{.COVERAGE_FILE}}"
+      - go tool cover -func="{{.COVERAGE_FILE}}" | tail -1
+
 
   test:run-test-container:
     desc: "🧪 Run tests in container"

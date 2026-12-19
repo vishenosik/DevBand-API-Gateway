@@ -28,6 +28,7 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 	httpprobe "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/http"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/oidc"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/realtime"
 	s3store "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/s3"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/webpush"
@@ -39,11 +40,12 @@ import (
 const maxConcurrentJobs uint = 8
 
 type diContainer struct {
-	cfg       *config.Config
-	logger    *slog.Logger
-	pool      *pgxpool.Pool
-	queries   *db.Queries
-	scheduler gocron.Scheduler
+	cfg           *config.Config
+	logger        *slog.Logger
+	pool          *pgxpool.Pool
+	queries       *db.Queries
+	scheduler     gocron.Scheduler
+	tokenVerifier repositories.TokenVerifier
 
 	// repositories
 
@@ -511,4 +513,35 @@ func (d *diContainer) EventBus() *eventbus.EventBus {
 		d.eventBus = eventbus.NewEventBus()
 	}
 	return d.eventBus
+}
+
+// TokenVerifier returns the OIDC JWT verifier when KEYCLOAK_URL is set; otherwise nil (auth off).
+func (d *diContainer) TokenVerifier() repositories.TokenVerifier {
+	if d.tokenVerifier == nil {
+		cfg := d.Config().Auth
+		if !cfg.Enabled() {
+			slog.Info("OIDC auth disabled (KEYCLOAK_URL empty)")
+			return nil
+		}
+
+		verifier, err := oidc.NewVerifier(context.Background(), oidc.Config{
+			IssuerURL:          cfg.IssuerURL(),
+			ClientID:           cfg.KeycloakClientID,
+			InsecureSkipVerify: cfg.KeycloakInsecureSkipVerify,
+		})
+		if err != nil {
+			slog.Error("failed to init OIDC verifier", logs.Error(err),
+				slog.String("issuer", cfg.IssuerURL()),
+				slog.String("client_id", cfg.KeycloakClientID),
+			)
+			os.Exit(1)
+		}
+		d.tokenVerifier = verifier
+		slog.Info("OIDC auth enabled",
+			slog.String("issuer", cfg.IssuerURL()),
+			slog.String("client_id", cfg.KeycloakClientID),
+		)
+	}
+
+	return d.tokenVerifier
 }

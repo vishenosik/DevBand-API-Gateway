@@ -5,6 +5,7 @@ package generated
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -32,7 +33,9 @@ type ResolverRoot interface {
 	Service() ServiceResolver
 }
 
-type DirectiveRoot struct{}
+type DirectiveRoot struct {
+	Require func(ctx context.Context, obj any, next graphql.Resolver, permission string) (res any, err error)
+}
 
 type ComplexityRoot struct {
 	AvailabilityBucket struct {
@@ -1652,7 +1655,9 @@ func newExecutionContext(
 }
 
 var sources = []*ast.Source{
-	{Name: "../schema/schema.graphqls", Input: `scalar Time
+	{Name: "../schema/schema.graphqls", Input: `directive @require(permission: String!) on FIELD_DEFINITION
+
+scalar Time
 
 enum ServiceStatus {
   HEALTHY
@@ -1952,38 +1957,38 @@ input SetHolidayInput {
 }
 
 type Query {
-  services(group_id: ID): [Service!]!
-  service(id: ID!): Service
-  service_by_name(name: String!): Service
-  service_groups: [ServiceGroup!]!
-  service_group(id: ID!): ServiceGroup
-  service_state(service_id: ID!): ServiceState
-  latest_check_results(service_id: ID!, limit: Int = 50): [CheckResult!]!
-  services_availability(service_ids: [ID!]!, from: Time!, to: Time!): [ServiceAvailability!]!
-  duty_members: [DutyMember!]!
-  duty_calendar(from: String!, to: String!): DutyCalendar!
-  duty_today: DutyToday!
+  services(group_id: ID): [Service!]! @require(permission: "services.view")
+  service(id: ID!): Service @require(permission: "services.view")
+  service_by_name(name: String!): Service @require(permission: "services.view")
+  service_groups: [ServiceGroup!]! @require(permission: "services.view")
+  service_group(id: ID!): ServiceGroup @require(permission: "services.view")
+  service_state(service_id: ID!): ServiceState @require(permission: "services.view")
+  latest_check_results(service_id: ID!, limit: Int = 50): [CheckResult!]! @require(permission: "services.view")
+  services_availability(service_ids: [ID!]!, from: Time!, to: Time!): [ServiceAvailability!]! @require(permission: "services.view")
+  duty_members: [DutyMember!]! @require(permission: "services.view")
+  duty_calendar(from: String!, to: String!): DutyCalendar! @require(permission: "services.view")
+  duty_today: DutyToday! @require(permission: "services.view")
 }
 
 type Mutation {
-  create_service(input: CreateServiceInput!): ServicePayload!
-  update_service(input: UpdateServiceInput!): ServicePayload!
-  delete_service(id: ID!): DeletePayload!
-  create_service_group(input: CreateServiceGroupInput!): ServiceGroupPayload!
-  update_service_group(input: UpdateServiceGroupInput!): ServiceGroupPayload!
-  delete_service_group(id: ID!): DeletePayload!
-  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload!
-  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload!
-  delete_duty_member(id: ID!): DeletePayload!
-  set_duty(input: SetDutyInput!): DutyDayPayload!
-  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload!
-  clear_duty(input: ClearDutyInput!): DutyDayPayload!
-  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload!
-  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload!
-  set_vacation(input: SetVacationInput!): DutyCalendarPayload!
-  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload!
-  set_holiday(input: SetHolidayInput!): DutyDayPayload!
-  clear_holiday(date: String!): DutyDayPayload!
+  create_service(input: CreateServiceInput!): ServicePayload! @require(permission: "services.edit")
+  update_service(input: UpdateServiceInput!): ServicePayload! @require(permission: "services.edit")
+  delete_service(id: ID!): DeletePayload! @require(permission: "services.edit")
+  create_service_group(input: CreateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
+  update_service_group(input: UpdateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
+  delete_service_group(id: ID!): DeletePayload! @require(permission: "services.edit")
+  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
+  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
+  delete_duty_member(id: ID!): DeletePayload! @require(permission: "services.edit")
+  set_duty(input: SetDutyInput!): DutyDayPayload! @require(permission: "services.edit")
+  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  clear_duty(input: ClearDutyInput!): DutyDayPayload! @require(permission: "services.edit")
+  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  set_vacation(input: SetVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  set_holiday(input: SetHolidayInput!): DutyDayPayload! @require(permission: "services.edit")
+  clear_holiday(date: String!): DutyDayPayload! @require(permission: "services.edit")
 }
 `, BuiltIn: false},
 	{Name: "../schema/wiki.graphqls", Input: `type WikiSection {
@@ -2049,17 +2054,17 @@ input UpdateWikiDocumentInput {
 }
 
 extend type Query {
-  wiki_tree: WikiTree!
-  wiki_document(id: ID!): WikiDocument
+  wiki_tree: WikiTree! @require(permission: "wiki.view")
+  wiki_document(id: ID!): WikiDocument @require(permission: "wiki.view")
 }
 
 extend type Mutation {
-  create_wiki_section(input: CreateWikiSectionInput!): WikiSectionPayload!
-  update_wiki_section(input: UpdateWikiSectionInput!): WikiSectionPayload!
-  delete_wiki_section(id: ID!): DeletePayload!
-  create_wiki_document(input: CreateWikiDocumentInput!): WikiDocumentPayload!
-  update_wiki_document(input: UpdateWikiDocumentInput!): WikiDocumentPayload!
-  delete_wiki_document(id: ID!): DeletePayload!
+  create_wiki_section(input: CreateWikiSectionInput!): WikiSectionPayload! @require(permission: "wiki.edit")
+  update_wiki_section(input: UpdateWikiSectionInput!): WikiSectionPayload! @require(permission: "wiki.edit")
+  delete_wiki_section(id: ID!): DeletePayload! @require(permission: "wiki.edit")
+  create_wiki_document(input: CreateWikiDocumentInput!): WikiDocumentPayload! @require(permission: "wiki.edit")
+  update_wiki_document(input: UpdateWikiDocumentInput!): WikiDocumentPayload! @require(permission: "wiki.edit")
+  delete_wiki_document(id: ID!): DeletePayload! @require(permission: "wiki.edit")
 }
 `, BuiltIn: false},
 }
@@ -2598,6 +2603,20 @@ func (ec *executionContext) childFields___Type(ctx context.Context, field graphq
 // endregion ************************** internal!.gotpl ***************************
 
 // region    ***************************** args.gotpl *****************************
+
+func (ec *executionContext) dir_require_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "permission",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["permission"] = arg0
+	return args, nil
+}
 
 func (ec *executionContext) field_Mutation_clear_duty_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
@@ -4822,7 +4841,25 @@ func (ec *executionContext) _Mutation_create_service(ctx context.Context, field 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().CreateService(ctx, fc.Args["input"].(CreateServiceInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *ServicePayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *ServicePayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *ServicePayload) graphql.Marshaler {
 			return ec.marshalNServicePayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServicePayload(ctx, selections, v)
 		},
@@ -4867,7 +4904,25 @@ func (ec *executionContext) _Mutation_update_service(ctx context.Context, field 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().UpdateService(ctx, fc.Args["input"].(UpdateServiceInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *ServicePayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *ServicePayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *ServicePayload) graphql.Marshaler {
 			return ec.marshalNServicePayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServicePayload(ctx, selections, v)
 		},
@@ -4912,7 +4967,25 @@ func (ec *executionContext) _Mutation_delete_service(ctx context.Context, field 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().DeleteService(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DeletePayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DeletePayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DeletePayload) graphql.Marshaler {
 			return ec.marshalNDeletePayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDeletePayload(ctx, selections, v)
 		},
@@ -4957,7 +5030,25 @@ func (ec *executionContext) _Mutation_create_service_group(ctx context.Context, 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().CreateServiceGroup(ctx, fc.Args["input"].(CreateServiceGroupInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *ServiceGroupPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *ServiceGroupPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *ServiceGroupPayload) graphql.Marshaler {
 			return ec.marshalNServiceGroupPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServiceGroupPayload(ctx, selections, v)
 		},
@@ -5002,7 +5093,25 @@ func (ec *executionContext) _Mutation_update_service_group(ctx context.Context, 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().UpdateServiceGroup(ctx, fc.Args["input"].(UpdateServiceGroupInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *ServiceGroupPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *ServiceGroupPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *ServiceGroupPayload) graphql.Marshaler {
 			return ec.marshalNServiceGroupPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServiceGroupPayload(ctx, selections, v)
 		},
@@ -5047,7 +5156,25 @@ func (ec *executionContext) _Mutation_delete_service_group(ctx context.Context, 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().DeleteServiceGroup(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DeletePayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DeletePayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DeletePayload) graphql.Marshaler {
 			return ec.marshalNDeletePayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDeletePayload(ctx, selections, v)
 		},
@@ -5092,7 +5219,25 @@ func (ec *executionContext) _Mutation_create_duty_member(ctx context.Context, fi
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().CreateDutyMember(ctx, fc.Args["input"].(CreateDutyMemberInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyMemberPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyMemberPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyMemberPayload) graphql.Marshaler {
 			return ec.marshalNDutyMemberPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyMemberPayload(ctx, selections, v)
 		},
@@ -5137,7 +5282,25 @@ func (ec *executionContext) _Mutation_update_duty_member(ctx context.Context, fi
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().UpdateDutyMember(ctx, fc.Args["input"].(UpdateDutyMemberInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyMemberPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyMemberPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyMemberPayload) graphql.Marshaler {
 			return ec.marshalNDutyMemberPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyMemberPayload(ctx, selections, v)
 		},
@@ -5182,7 +5345,25 @@ func (ec *executionContext) _Mutation_delete_duty_member(ctx context.Context, fi
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().DeleteDutyMember(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DeletePayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DeletePayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DeletePayload) graphql.Marshaler {
 			return ec.marshalNDeletePayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDeletePayload(ctx, selections, v)
 		},
@@ -5227,7 +5408,25 @@ func (ec *executionContext) _Mutation_set_duty(ctx context.Context, field graphq
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().SetDuty(ctx, fc.Args["input"].(SetDutyInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyDayPayload) graphql.Marshaler {
 			return ec.marshalNDutyDayPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyDayPayload(ctx, selections, v)
 		},
@@ -5272,7 +5471,25 @@ func (ec *executionContext) _Mutation_set_duty_week(ctx context.Context, field g
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().SetDutyWeek(ctx, fc.Args["input"].(SetDutyWeekInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyCalendarPayload) graphql.Marshaler {
 			return ec.marshalNDutyCalendarPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyCalendarPayload(ctx, selections, v)
 		},
@@ -5317,7 +5534,25 @@ func (ec *executionContext) _Mutation_clear_duty(ctx context.Context, field grap
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().ClearDuty(ctx, fc.Args["input"].(ClearDutyInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyDayPayload) graphql.Marshaler {
 			return ec.marshalNDutyDayPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyDayPayload(ctx, selections, v)
 		},
@@ -5362,7 +5597,25 @@ func (ec *executionContext) _Mutation_clear_duty_week(ctx context.Context, field
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().ClearDutyWeek(ctx, fc.Args["input"].(ClearDutyWeekInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyCalendarPayload) graphql.Marshaler {
 			return ec.marshalNDutyCalendarPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyCalendarPayload(ctx, selections, v)
 		},
@@ -5407,7 +5660,25 @@ func (ec *executionContext) _Mutation_swap_duties(ctx context.Context, field gra
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().SwapDuties(ctx, fc.Args["input"].(SwapDutiesInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyCalendarPayload) graphql.Marshaler {
 			return ec.marshalNDutyCalendarPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyCalendarPayload(ctx, selections, v)
 		},
@@ -5452,7 +5723,25 @@ func (ec *executionContext) _Mutation_set_vacation(ctx context.Context, field gr
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().SetVacation(ctx, fc.Args["input"].(SetVacationInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyCalendarPayload) graphql.Marshaler {
 			return ec.marshalNDutyCalendarPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyCalendarPayload(ctx, selections, v)
 		},
@@ -5497,7 +5786,25 @@ func (ec *executionContext) _Mutation_clear_vacation(ctx context.Context, field 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().ClearVacation(ctx, fc.Args["input"].(ClearVacationInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyCalendarPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyCalendarPayload) graphql.Marshaler {
 			return ec.marshalNDutyCalendarPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyCalendarPayload(ctx, selections, v)
 		},
@@ -5542,7 +5849,25 @@ func (ec *executionContext) _Mutation_set_holiday(ctx context.Context, field gra
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().SetHoliday(ctx, fc.Args["input"].(SetHolidayInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyDayPayload) graphql.Marshaler {
 			return ec.marshalNDutyDayPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyDayPayload(ctx, selections, v)
 		},
@@ -5587,7 +5912,25 @@ func (ec *executionContext) _Mutation_clear_holiday(ctx context.Context, field g
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().ClearHoliday(ctx, fc.Args["date"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				if err != nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyDayPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyDayPayload) graphql.Marshaler {
 			return ec.marshalNDutyDayPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyDayPayload(ctx, selections, v)
 		},
@@ -5632,7 +5975,25 @@ func (ec *executionContext) _Mutation_create_wiki_section(ctx context.Context, f
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().CreateWikiSection(ctx, fc.Args["input"].(CreateWikiSectionInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.edit")
+				if err != nil {
+					var zeroVal *WikiSectionPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *WikiSectionPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *WikiSectionPayload) graphql.Marshaler {
 			return ec.marshalNWikiSectionPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐWikiSectionPayload(ctx, selections, v)
 		},
@@ -5677,7 +6038,25 @@ func (ec *executionContext) _Mutation_update_wiki_section(ctx context.Context, f
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().UpdateWikiSection(ctx, fc.Args["input"].(UpdateWikiSectionInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.edit")
+				if err != nil {
+					var zeroVal *WikiSectionPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *WikiSectionPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *WikiSectionPayload) graphql.Marshaler {
 			return ec.marshalNWikiSectionPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐWikiSectionPayload(ctx, selections, v)
 		},
@@ -5722,7 +6101,25 @@ func (ec *executionContext) _Mutation_delete_wiki_section(ctx context.Context, f
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().DeleteWikiSection(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.edit")
+				if err != nil {
+					var zeroVal *DeletePayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DeletePayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DeletePayload) graphql.Marshaler {
 			return ec.marshalNDeletePayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDeletePayload(ctx, selections, v)
 		},
@@ -5767,7 +6164,25 @@ func (ec *executionContext) _Mutation_create_wiki_document(ctx context.Context, 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().CreateWikiDocument(ctx, fc.Args["input"].(CreateWikiDocumentInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.edit")
+				if err != nil {
+					var zeroVal *WikiDocumentPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *WikiDocumentPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *WikiDocumentPayload) graphql.Marshaler {
 			return ec.marshalNWikiDocumentPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐWikiDocumentPayload(ctx, selections, v)
 		},
@@ -5812,7 +6227,25 @@ func (ec *executionContext) _Mutation_update_wiki_document(ctx context.Context, 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().UpdateWikiDocument(ctx, fc.Args["input"].(UpdateWikiDocumentInput))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.edit")
+				if err != nil {
+					var zeroVal *WikiDocumentPayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *WikiDocumentPayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *WikiDocumentPayload) graphql.Marshaler {
 			return ec.marshalNWikiDocumentPayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐWikiDocumentPayload(ctx, selections, v)
 		},
@@ -5857,7 +6290,25 @@ func (ec *executionContext) _Mutation_delete_wiki_document(ctx context.Context, 
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Mutation().DeleteWikiDocument(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.edit")
+				if err != nil {
+					var zeroVal *DeletePayload
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DeletePayload
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DeletePayload) graphql.Marshaler {
 			return ec.marshalNDeletePayload2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDeletePayload(ctx, selections, v)
 		},
@@ -5902,7 +6353,25 @@ func (ec *executionContext) _Query_services(ctx context.Context, field graphql.C
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().Services(ctx, fc.Args["group_id"].(*string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal []*Service
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal []*Service
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v []*Service) graphql.Marshaler {
 			return ec.marshalNService2ᚕᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServiceᚄ(ctx, selections, v)
 		},
@@ -5947,7 +6416,25 @@ func (ec *executionContext) _Query_service(ctx context.Context, field graphql.Co
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().Service(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal *Service
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *Service
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *Service) graphql.Marshaler {
 			return ec.marshalOService2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐService(ctx, selections, v)
 		},
@@ -5992,7 +6479,25 @@ func (ec *executionContext) _Query_service_by_name(ctx context.Context, field gr
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().ServiceByName(ctx, fc.Args["name"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal *Service
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *Service
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *Service) graphql.Marshaler {
 			return ec.marshalOService2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐService(ctx, selections, v)
 		},
@@ -6036,7 +6541,25 @@ func (ec *executionContext) _Query_service_groups(ctx context.Context, field gra
 		func(ctx context.Context) (any, error) {
 			return ec.Resolvers.Query().ServiceGroups(ctx)
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal []*ServiceGroup
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal []*ServiceGroup
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v []*ServiceGroup) graphql.Marshaler {
 			return ec.marshalNServiceGroup2ᚕᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServiceGroupᚄ(ctx, selections, v)
 		},
@@ -6070,7 +6593,25 @@ func (ec *executionContext) _Query_service_group(ctx context.Context, field grap
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().ServiceGroup(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal *ServiceGroup
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *ServiceGroup
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *ServiceGroup) graphql.Marshaler {
 			return ec.marshalOServiceGroup2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServiceGroup(ctx, selections, v)
 		},
@@ -6115,7 +6656,25 @@ func (ec *executionContext) _Query_service_state(ctx context.Context, field grap
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().ServiceState(ctx, fc.Args["service_id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal *ServiceState
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *ServiceState
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *ServiceState) graphql.Marshaler {
 			return ec.marshalOServiceState2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServiceState(ctx, selections, v)
 		},
@@ -6160,7 +6719,25 @@ func (ec *executionContext) _Query_latest_check_results(ctx context.Context, fie
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().LatestCheckResults(ctx, fc.Args["service_id"].(string), fc.Args["limit"].(*int))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal []*CheckResult
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal []*CheckResult
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v []*CheckResult) graphql.Marshaler {
 			return ec.marshalNCheckResult2ᚕᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐCheckResultᚄ(ctx, selections, v)
 		},
@@ -6205,7 +6782,25 @@ func (ec *executionContext) _Query_services_availability(ctx context.Context, fi
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().ServicesAvailability(ctx, fc.Args["service_ids"].([]string), fc.Args["from"].(time.Time), fc.Args["to"].(time.Time))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal []*ServiceAvailability
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal []*ServiceAvailability
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v []*ServiceAvailability) graphql.Marshaler {
 			return ec.marshalNServiceAvailability2ᚕᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐServiceAvailabilityᚄ(ctx, selections, v)
 		},
@@ -6249,7 +6844,25 @@ func (ec *executionContext) _Query_duty_members(ctx context.Context, field graph
 		func(ctx context.Context) (any, error) {
 			return ec.Resolvers.Query().DutyMembers(ctx)
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal []*DutyMember
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal []*DutyMember
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v []*DutyMember) graphql.Marshaler {
 			return ec.marshalNDutyMember2ᚕᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyMemberᚄ(ctx, selections, v)
 		},
@@ -6283,7 +6896,25 @@ func (ec *executionContext) _Query_duty_calendar(ctx context.Context, field grap
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().DutyCalendar(ctx, fc.Args["from"].(string), fc.Args["to"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal *DutyCalendar
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyCalendar
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyCalendar) graphql.Marshaler {
 			return ec.marshalNDutyCalendar2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyCalendar(ctx, selections, v)
 		},
@@ -6327,7 +6958,25 @@ func (ec *executionContext) _Query_duty_today(ctx context.Context, field graphql
 		func(ctx context.Context) (any, error) {
 			return ec.Resolvers.Query().DutyToday(ctx)
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				if err != nil {
+					var zeroVal *DutyToday
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *DutyToday
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *DutyToday) graphql.Marshaler {
 			return ec.marshalNDutyToday2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐDutyToday(ctx, selections, v)
 		},
@@ -6360,7 +7009,25 @@ func (ec *executionContext) _Query_wiki_tree(ctx context.Context, field graphql.
 		func(ctx context.Context) (any, error) {
 			return ec.Resolvers.Query().WikiTree(ctx)
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.view")
+				if err != nil {
+					var zeroVal *WikiTree
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *WikiTree
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *WikiTree) graphql.Marshaler {
 			return ec.marshalNWikiTree2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐWikiTree(ctx, selections, v)
 		},
@@ -6394,7 +7061,25 @@ func (ec *executionContext) _Query_wiki_document(ctx context.Context, field grap
 			fc := graphql.GetFieldContext(ctx)
 			return ec.Resolvers.Query().WikiDocument(ctx, fc.Args["id"].(string))
 		},
-		nil,
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "wiki.view")
+				if err != nil {
+					var zeroVal *WikiDocument
+					return zeroVal, err
+				}
+				if ec.Directives.Require == nil {
+					var zeroVal *WikiDocument
+					return zeroVal, errors.New("directive require is not implemented")
+				}
+				return ec.Directives.Require(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
 		func(ctx context.Context, selections ast.SelectionSet, v *WikiDocument) graphql.Marshaler {
 			return ec.marshalOWikiDocument2ᚖgithubᚗcomᚋvishenosikᚋdevbandᚑapiᚑgatewayᚋinternalᚋinterfaceᚋapiᚋgraphqlᚋgeneratedᚐWikiDocument(ctx, selections, v)
 		},

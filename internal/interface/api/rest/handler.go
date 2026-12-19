@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/render"
 
+	"github.com/vishenosik/devband-api-gateway/internal/config"
 	"github.com/vishenosik/devband-api-gateway/internal/interface/api/rest/dto"
 )
 
@@ -31,4 +32,8 @@ func HealthCheckHandler() http.Handler {
 
 func BuildInfoHandler() http.Handler {
 	return Handler(buildInfoHandler)
+}
+
+func KeycloakHandler(auth config.AuthConfig) http.Handler {
+	return keycloakHandler(auth)
 }

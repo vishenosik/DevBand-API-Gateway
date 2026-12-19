@@ -1,6 +1,10 @@
 package dto
 
-import "github.com/vishenosik/devband-api-gateway/internal/config"
+import (
+	"strings"
+
+	"github.com/vishenosik/devband-api-gateway/internal/config"
+)
 
 type HealthCheckResponse struct {
 	Status string `json:"status"`
@@ -33,5 +37,33 @@ func NewBuildInfoResponse(buildInfo config.BuildInfo) *BuildInfoResponse {
 		GitCommit:   buildInfo.GitCommit,
 		GoVersion:   buildInfo.GoVersion,
 		Env:         buildInfo.Env.String(),
+	}
+}
+
+// KeycloakResponse is GET /api/service/keycloak — public OIDC settings for the SPA.
+// Empty URL means login is disabled (matches empty KEYCLOAK_URL).
+type KeycloakResponse struct {
+	URL      string `json:"url"`
+	Realm    string `json:"realm"`
+	ClientID string `json:"client_id"`
+}
+
+func NewKeycloakResponse(auth config.AuthConfig) *KeycloakResponse {
+	url := strings.TrimRight(strings.TrimSpace(auth.KeycloakURL), "/")
+	if url == "" {
+		return &KeycloakResponse{}
+	}
+	realm := strings.TrimSpace(auth.KeycloakRealm)
+	if realm == "" {
+		realm = "devband"
+	}
+	clientID := strings.TrimSpace(auth.KeycloakClientID)
+	if clientID == "" {
+		clientID = "devband"
+	}
+	return &KeycloakResponse{
+		URL:      url,
+		Realm:    realm,
+		ClientID: clientID,
 	}
 }

@@ -1,3 +1,5 @@
+directive @require(permission: String!) on FIELD_DEFINITION
+
 scalar Time
 
 enum ServiceStatus {
@@ -298,36 +300,36 @@ input SetHolidayInput {
 }
 
 type Query {
-  services(group_id: ID): [Service!]!
-  service(id: ID!): Service
-  service_by_name(name: String!): Service
-  service_groups: [ServiceGroup!]!
-  service_group(id: ID!): ServiceGroup
-  service_state(service_id: ID!): ServiceState
-  latest_check_results(service_id: ID!, limit: Int = 50): [CheckResult!]!
-  services_availability(service_ids: [ID!]!, from: Time!, to: Time!): [ServiceAvailability!]!
-  duty_members: [DutyMember!]!
-  duty_calendar(from: String!, to: String!): DutyCalendar!
-  duty_today: DutyToday!
+  services(group_id: ID): [Service!]! @require(permission: "services.view")
+  service(id: ID!): Service @require(permission: "services.view")
+  service_by_name(name: String!): Service @require(permission: "services.view")
+  service_groups: [ServiceGroup!]! @require(permission: "services.view")
+  service_group(id: ID!): ServiceGroup @require(permission: "services.view")
+  service_state(service_id: ID!): ServiceState @require(permission: "services.view")
+  latest_check_results(service_id: ID!, limit: Int = 50): [CheckResult!]! @require(permission: "services.view")
+  services_availability(service_ids: [ID!]!, from: Time!, to: Time!): [ServiceAvailability!]! @require(permission: "services.view")
+  duty_members: [DutyMember!]! @require(permission: "services.view")
+  duty_calendar(from: String!, to: String!): DutyCalendar! @require(permission: "services.view")
+  duty_today: DutyToday! @require(permission: "services.view")
 }
 
 type Mutation {
-  create_service(input: CreateServiceInput!): ServicePayload!
-  update_service(input: UpdateServiceInput!): ServicePayload!
-  delete_service(id: ID!): DeletePayload!
-  create_service_group(input: CreateServiceGroupInput!): ServiceGroupPayload!
-  update_service_group(input: UpdateServiceGroupInput!): ServiceGroupPayload!
-  delete_service_group(id: ID!): DeletePayload!
-  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload!
-  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload!
-  delete_duty_member(id: ID!): DeletePayload!
-  set_duty(input: SetDutyInput!): DutyDayPayload!
-  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload!
-  clear_duty(input: ClearDutyInput!): DutyDayPayload!
-  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload!
-  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload!
-  set_vacation(input: SetVacationInput!): DutyCalendarPayload!
-  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload!
-  set_holiday(input: SetHolidayInput!): DutyDayPayload!
-  clear_holiday(date: String!): DutyDayPayload!
+  create_service(input: CreateServiceInput!): ServicePayload! @require(permission: "services.edit")
+  update_service(input: UpdateServiceInput!): ServicePayload! @require(permission: "services.edit")
+  delete_service(id: ID!): DeletePayload! @require(permission: "services.edit")
+  create_service_group(input: CreateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
+  update_service_group(input: UpdateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
+  delete_service_group(id: ID!): DeletePayload! @require(permission: "services.edit")
+  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
+  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
+  delete_duty_member(id: ID!): DeletePayload! @require(permission: "services.edit")
+  set_duty(input: SetDutyInput!): DutyDayPayload! @require(permission: "services.edit")
+  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  clear_duty(input: ClearDutyInput!): DutyDayPayload! @require(permission: "services.edit")
+  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  set_vacation(input: SetVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
+  set_holiday(input: SetHolidayInput!): DutyDayPayload! @require(permission: "services.edit")
+  clear_holiday(date: String!): DutyDayPayload! @require(permission: "services.edit")
 }

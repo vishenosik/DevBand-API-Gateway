@@ -16,7 +16,10 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/vishenosik/devband-api-gateway/internal/app/interfaces"
+	svc_middleware "github.com/vishenosik/devband-api-gateway/internal/app/services/middleware"
 	"github.com/vishenosik/devband-api-gateway/internal/config"
+	"github.com/vishenosik/devband-api-gateway/internal/domain/rbac"
+	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/xerrors/locales"
 	"github.com/vishenosik/devband-api-gateway/internal/interface/api/graphql/generated"
@@ -26,17 +29,21 @@ import (
 )
 
 type Server struct {
-	gqlHandler  http.Handler
-	restHandler http.Handler
-	wsHandler   http.Handler
-	env         config.Environment
+	gqlHandler     http.Handler
+	restHandler    http.Handler
+	wsHandler      http.Handler
+	env            config.Environment
+	auth           config.AuthConfig
+	authMiddleware func(http.Handler) http.Handler
 }
 
 type Option func(*Server)
 
-func NewServer(cfg *config.Config, opts ...Option) *Server {
+func NewServer(cfg *config.Config, tokenVerifier repositories.TokenVerifier, opts ...Option) *Server {
 	s := &Server{
-		env: cfg.Build.Env,
+		env:            cfg.Build.Env,
+		auth:           cfg.Auth,
+		authMiddleware: svc_middleware.Auth(tokenVerifier),
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -49,14 +56,18 @@ func (s *Server) Routes() http.Handler {
 	r.Use(
 		middleware.Recoverer,
 		middleware.RequestID,
+		i18n.Middleware,
+		s.authMiddleware,
 	)
-
-	r.Use(i18n.Middleware)
 
 	// API
 	r.Route("/api", func(r chi.Router) {
-		r.Handle("/graphql", s.gqlHandler)
-		r.Mount("/", s.restHandler)
+		if s.gqlHandler != nil {
+			r.With(svc_middleware.RequireAuth).Handle("/graphql", s.gqlHandler)
+		}
+		if s.restHandler != nil {
+			r.Mount("/", s.restHandler)
+		}
 	})
 
 	if s.env.IsDev() {
@@ -64,7 +75,13 @@ func (s *Server) Routes() http.Handler {
 	}
 
 	if s.wsHandler != nil {
-		r.Handle("/ws", s.wsHandler)
+		r.With(
+			svc_middleware.RequireAuth,
+			svc_middleware.RequireAnyPermission(
+				rbac.PermissionServicesView,
+				rbac.PermissionWikiView,
+			),
+		).Handle("/ws", s.wsHandler)
 	}
 
 	return r
@@ -72,7 +89,12 @@ func (s *Server) Routes() http.Handler {
 
 func WithGraphQLHandler(r *resolver.Resolver) Option {
 	return func(s *Server) {
-		srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
+		srv := handler.New(generated.NewExecutableSchema(generated.Config{
+			Resolvers: r,
+			Directives: generated.DirectiveRoot{
+				Require: resolver.Require,
+			},
+		}))
 		srv.AddTransport(transport.Options{})
 		srv.AddTransport(transport.GET{})
 		srv.AddTransport(transport.POST{})
@@ -96,39 +118,50 @@ func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.Telegr
 		r.Route("/service", func(r chi.Router) {
 			r.Method(http.MethodGet, "/healthz", rest.HealthCheckHandler())
 			r.Method(http.MethodGet, "/build", rest.BuildInfoHandler())
+			r.Method(http.MethodGet, "/keycloak", rest.KeycloakHandler(s.auth))
 		})
 
-		if pushUC != nil {
-			pushHandler := rest.NewPushHandler(pushUC)
-			r.Route("/push", func(r chi.Router) {
-				r.Method(http.MethodGet, "/vapid-public-key", pushHandler.VAPIDPublicKey())
-				r.Method(http.MethodPost, "/subscriptions", pushHandler.Subscribe())
-				r.Method(http.MethodDelete, "/subscriptions", pushHandler.Unsubscribe())
-			})
-		}
+		r.Group(func(r chi.Router) {
+			r.Method(http.MethodGet, "/me", rest.MeHandler())
 
-		if telegramUC != nil {
-			telegramHandler := rest.NewTelegramHandler(telegramUC)
-			r.Route("/telegram", func(r chi.Router) {
-				r.Method(http.MethodGet, "/bot", telegramHandler.GetBot())
-				r.Method(http.MethodPost, "/bot/validate", telegramHandler.ValidateBot())
-				r.Method(http.MethodGet, "/chats", telegramHandler.ListChats())
-				r.Method(http.MethodPatch, "/chats/{id}", telegramHandler.SetChatEnabled())
-				r.Method(http.MethodDelete, "/chats/{id}", telegramHandler.DeleteChat())
-				r.Method(http.MethodGet, "/templates", telegramHandler.ListTemplates())
-				r.Method(http.MethodGet, "/templates/{purpose}", telegramHandler.GetTemplate())
-				r.Method(http.MethodPut, "/templates/{purpose}", telegramHandler.UpsertTemplate())
-				r.Method(http.MethodPost, "/templates/{purpose}/preview", telegramHandler.PreviewTemplate())
-			})
-		}
+			if pushUC != nil {
+				pushHandler := rest.NewPushHandler(pushUC)
+				r.Route("/push", func(r chi.Router) {
+					r.Use(svc_middleware.RequireAuth)
+					r.Method(http.MethodGet, "/vapid-public-key", pushHandler.VAPIDPublicKey())
+					r.Method(http.MethodPost, "/subscriptions", pushHandler.Subscribe())
+					r.Method(http.MethodDelete, "/subscriptions", pushHandler.Unsubscribe())
+				})
+			}
 
-		if mediaUC != nil {
-			mediaHandler := rest.NewMediaHandler(mediaUC)
-			r.Route("/media", func(r chi.Router) {
-				r.Method(http.MethodPost, "/{kind}", mediaHandler.Upload())
-				r.Method(http.MethodGet, "/{kind}/*", mediaHandler.Get())
-			})
-		}
+			if telegramUC != nil {
+				telegramHandler := rest.NewTelegramHandler(telegramUC)
+				r.Route("/telegram", func(r chi.Router) {
+					r.Use(svc_middleware.RequireAuth)
+					r.Use(svc_middleware.RequirePermissions(rbac.PermissionTelegramSettings))
+					r.Method(http.MethodGet, "/bot", telegramHandler.GetBot())
+					r.Method(http.MethodPost, "/bot/validate", telegramHandler.ValidateBot())
+					r.Method(http.MethodGet, "/chats", telegramHandler.ListChats())
+					r.Method(http.MethodPatch, "/chats/{id}", telegramHandler.SetChatEnabled())
+					r.Method(http.MethodDelete, "/chats/{id}", telegramHandler.DeleteChat())
+					r.Method(http.MethodGet, "/templates", telegramHandler.ListTemplates())
+					r.Method(http.MethodGet, "/templates/{purpose}", telegramHandler.GetTemplate())
+					r.Method(http.MethodPut, "/templates/{purpose}", telegramHandler.UpsertTemplate())
+					r.Method(http.MethodPost, "/templates/{purpose}/preview", telegramHandler.PreviewTemplate())
+				})
+			}
+
+			if mediaUC != nil {
+				mediaHandler := rest.NewMediaHandler(mediaUC)
+				r.Route("/media", func(r chi.Router) {
+					r.Use(svc_middleware.RequireAuth)
+					r.With(svc_middleware.RequirePermissions(rbac.PermissionWikiEdit)).
+						Method(http.MethodPost, "/{kind}", mediaHandler.Upload())
+					r.With(svc_middleware.RequirePermissions(rbac.PermissionWikiView)).
+						Method(http.MethodGet, "/{kind}/*", mediaHandler.Get())
+				})
+			}
+		})
 
 		s.restHandler = r
 	}
