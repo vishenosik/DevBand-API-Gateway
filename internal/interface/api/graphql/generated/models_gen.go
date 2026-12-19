@@ -167,11 +167,9 @@ type Host struct {
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
 
-type Mutation struct {
-}
+type Mutation struct{}
 
-type Query struct {
-}
+type Query struct{}
 
 type Service struct {
 	ID                 string        `json:"id"`

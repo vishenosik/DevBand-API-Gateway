@@ -261,6 +261,7 @@ tasks:
     vars: 
       DIRS: $(go list -buildvcs=false ./... | grep -E "internal|pkg" | grep -v mocks | grep -v gen | grep -v generated | grep -v mock | grep -v sqlc)
     cmds:
+      - mkdir -p {{.BIN_DIR}}
       - |
         echo "🧪 Running unit-tests "
         go test \

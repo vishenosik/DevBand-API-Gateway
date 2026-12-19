@@ -27,7 +27,7 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
-	httpprobe 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/http"
+	httpprobe "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/http"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/oidc"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/realtime"
 	s3store "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/s3"
