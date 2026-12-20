@@ -52,6 +52,11 @@ func TestLoadDefaultsFromEnv(t *testing.T) {
 	require.Empty(t, cfg.Push.VAPIDPublicKey)
 	require.Empty(t, cfg.Push.VAPIDPrivateKey)
 	require.Equal(t, "ops@example.com", cfg.Push.VAPIDSubject)
+	require.Empty(t, cfg.Notify.GRPCAddr)
+	require.True(t, cfg.Notify.GRPCInsecure)
+	require.Empty(t, cfg.Notify.APIKey)
+	require.Empty(t, cfg.Notify.AMQPURL)
+	require.False(t, cfg.Notify.Enabled())
 	require.Equal(t, 50, cfg.Services.MaxCount)
 	require.Empty(t, cfg.Telegram.BotToken)
 	require.Empty(t, cfg.Telegram.SubscribeKey)
@@ -79,6 +84,10 @@ func TestLoadFromEnvironmentVariables(t *testing.T) {
 	t.Setenv("VAPID_PUBLIC_KEY", "pub")
 	t.Setenv("VAPID_PRIVATE_KEY", "priv")
 	t.Setenv("VAPID_SUBJECT", "ops@test.example")
+	t.Setenv("NOTIFY_GRPC_ADDR", "notify:9090")
+	t.Setenv("NOTIFY_GRPC_INSECURE", "false")
+	t.Setenv("NOTIFY_API_KEY", "ntf_test-key")
+	t.Setenv("NOTIFY_AMQP_URL", "amqp://guest:guest@localhost:5672/")
 	t.Setenv("SERVICES_MAX_COUNT", "25")
 	t.Setenv("TELEGRAM_BOT_TOKEN", "123456:secret-token")
 	t.Setenv("TELEGRAM_SUBSCRIBE_KEY", "subscribe-secret")
@@ -103,6 +112,11 @@ func TestLoadFromEnvironmentVariables(t *testing.T) {
 	require.Equal(t, "pub", cfg.Push.VAPIDPublicKey)
 	require.Equal(t, "priv", cfg.Push.VAPIDPrivateKey)
 	require.Equal(t, "ops@test.example", cfg.Push.VAPIDSubject)
+	require.Equal(t, "notify:9090", cfg.Notify.GRPCAddr)
+	require.False(t, cfg.Notify.GRPCInsecure)
+	require.Equal(t, "ntf_test-key", cfg.Notify.APIKey)
+	require.Equal(t, "amqp://guest:guest@localhost:5672/", cfg.Notify.AMQPURL)
+	require.True(t, cfg.Notify.Enabled())
 	require.Equal(t, 25, cfg.Services.MaxCount)
 	require.Equal(t, "123456:secret-token", cfg.Telegram.BotToken)
 	require.Equal(t, "subscribe-secret", cfg.Telegram.SubscribeKey)
@@ -143,6 +157,80 @@ func TestTelegramSecretsAreRedactedFromLogs(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(raw), "123456:secret-token")
 	require.NotContains(t, string(raw), "subscribe-secret")
+}
+
+func TestNotifySecretsAreRedactedFromLogs(t *testing.T) {
+	t.Parallel()
+
+	cfg := Config{
+		Notify: NotifyConfig{
+			GRPCAddr:     "notify:9090",
+			GRPCInsecure: true,
+			APIKey:       "ntf_secret-key",
+			AMQPURL:      "amqp://guest:super-secret@localhost:5672/",
+		},
+	}
+
+	var buf bytes.Buffer
+	handler := slog.NewTextHandler(&buf, nil)
+	record := slog.NewRecord(time.Now(), slog.LevelInfo, "loaded config", 0)
+	record.AddAttrs(slog.Any("config", cfg))
+	require.NoError(t, handler.Handle(context.Background(), record))
+
+	logged := buf.String()
+	require.NotContains(t, logged, "ntf_secret-key")
+	require.NotContains(t, logged, "super-secret")
+	require.Contains(t, logged, "api_key_configured=true")
+	require.Contains(t, logged, "amqp_url_configured=true")
+	require.Contains(t, logged, "enabled=true")
+
+	raw, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "ntf_secret-key")
+	require.NotContains(t, string(raw), "super-secret")
+}
+
+func TestNotifyConfigEnabled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		cfg  NotifyConfig
+		want bool
+	}{
+		{
+			name: "complete",
+			cfg: NotifyConfig{
+				GRPCAddr: "notify:9090",
+				APIKey:   "ntf_key",
+				AMQPURL:  "amqp://localhost/",
+			},
+			want: true,
+		},
+		{name: "empty", cfg: NotifyConfig{}},
+		{
+			name: "missing api key",
+			cfg: NotifyConfig{
+				GRPCAddr: "notify:9090",
+				AMQPURL:  "amqp://localhost/",
+			},
+		},
+		{
+			name: "whitespace ignored",
+			cfg: NotifyConfig{
+				GRPCAddr: "  ",
+				APIKey:   "ntf_key",
+				AMQPURL:  "amqp://localhost/",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, tc.cfg.Enabled())
+		})
+	}
 }
 
 func TestS3SecretsAreRedactedFromLogs(t *testing.T) {
@@ -239,6 +327,10 @@ func isolateLoad(t *testing.T) {
 		"VAPID_PUBLIC_KEY",
 		"VAPID_PRIVATE_KEY",
 		"VAPID_SUBJECT",
+		"NOTIFY_GRPC_ADDR",
+		"NOTIFY_GRPC_INSECURE",
+		"NOTIFY_API_KEY",
+		"NOTIFY_AMQP_URL",
 		"SERVICES_MAX_COUNT",
 		"TELEGRAM_BOT_TOKEN",
 		"TELEGRAM_SUBSCRIBE_KEY",

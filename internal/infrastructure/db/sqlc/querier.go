@@ -81,6 +81,7 @@ type Querier interface {
 	ListTelegramChats(ctx context.Context) ([]TelegramChat, error)
 	ListTelegramTemplates(ctx context.Context) ([]TelegramTemplate, error)
 	MaxSortOrderByParent(ctx context.Context, parentID pgtype.UUID) (int32, error)
+	SetPushNotifySubscriptionID(ctx context.Context, arg SetPushNotifySubscriptionIDParams) error
 	UpdateDutyMember(ctx context.Context, arg UpdateDutyMemberParams) (DutyMember, error)
 	UpdateEndpoint(ctx context.Context, arg UpdateEndpointParams) error
 	UpdateGroup(ctx context.Context, arg UpdateGroupParams) error

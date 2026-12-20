@@ -23,7 +23,7 @@ func (q *Queries) DeletePushSubscriptionByEndpoint(ctx context.Context, endpoint
 }
 
 const getPushSubscriptionByEndpoint = `-- name: GetPushSubscriptionByEndpoint :one
-SELECT id, endpoint, p256dh, auth, user_agent, created_at, updated_at
+SELECT id, endpoint, p256dh, auth, user_agent, created_at, updated_at, notify_subscription_id
 FROM push_subscriptions
 WHERE endpoint = $1
 `
@@ -39,12 +39,13 @@ func (q *Queries) GetPushSubscriptionByEndpoint(ctx context.Context, endpoint st
 		&i.UserAgent,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NotifySubscriptionID,
 	)
 	return i, err
 }
 
 const listPushSubscriptions = `-- name: ListPushSubscriptions :many
-SELECT id, endpoint, p256dh, auth, user_agent, created_at, updated_at
+SELECT id, endpoint, p256dh, auth, user_agent, created_at, updated_at, notify_subscription_id
 FROM push_subscriptions
 ORDER BY created_at ASC
 `
@@ -66,6 +67,7 @@ func (q *Queries) ListPushSubscriptions(ctx context.Context) ([]PushSubscription
 			&i.UserAgent,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.NotifySubscriptionID,
 		); err != nil {
 			return nil, err
 		}
@@ -77,26 +79,46 @@ func (q *Queries) ListPushSubscriptions(ctx context.Context) ([]PushSubscription
 	return items, nil
 }
 
+const setPushNotifySubscriptionID = `-- name: SetPushNotifySubscriptionID :exec
+UPDATE push_subscriptions
+SET
+    notify_subscription_id = $2,
+    updated_at = now()
+WHERE endpoint = $1
+`
+
+type SetPushNotifySubscriptionIDParams struct {
+	Endpoint             string      `db:"endpoint" json:"endpoint"`
+	NotifySubscriptionID pgtype.UUID `db:"notify_subscription_id" json:"notify_subscription_id"`
+}
+
+func (q *Queries) SetPushNotifySubscriptionID(ctx context.Context, arg SetPushNotifySubscriptionIDParams) error {
+	_, err := q.db.Exec(ctx, setPushNotifySubscriptionID, arg.Endpoint, arg.NotifySubscriptionID)
+	return err
+}
+
 const upsertPushSubscription = `-- name: UpsertPushSubscription :one
-INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, user_agent, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, user_agent, notify_subscription_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (endpoint) DO UPDATE
 SET
     p256dh = EXCLUDED.p256dh,
     auth = EXCLUDED.auth,
     user_agent = EXCLUDED.user_agent,
+    notify_subscription_id = COALESCE(EXCLUDED.notify_subscription_id, push_subscriptions.notify_subscription_id),
     updated_at = EXCLUDED.updated_at
-RETURNING id, endpoint, p256dh, auth, user_agent, created_at, updated_at
+RETURNING id, endpoint, p256dh, auth, user_agent, created_at, updated_at, notify_subscription_id
 `
 
 type UpsertPushSubscriptionParams struct {
-	ID        uuid.UUID          `db:"id" json:"id"`
-	Endpoint  string             `db:"endpoint" json:"endpoint"`
-	P256dh    string             `db:"p256dh" json:"p256dh"`
-	Auth      string             `db:"auth" json:"auth"`
-	UserAgent pgtype.Text        `db:"user_agent" json:"user_agent"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	Endpoint             string             `db:"endpoint" json:"endpoint"`
+	P256dh               string             `db:"p256dh" json:"p256dh"`
+	Auth                 string             `db:"auth" json:"auth"`
+	UserAgent            pgtype.Text        `db:"user_agent" json:"user_agent"`
+	NotifySubscriptionID pgtype.UUID        `db:"notify_subscription_id" json:"notify_subscription_id"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (PushSubscription, error) {
@@ -106,6 +128,7 @@ func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubs
 		arg.P256dh,
 		arg.Auth,
 		arg.UserAgent,
+		arg.NotifySubscriptionID,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -118,6 +141,7 @@ func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubs
 		&i.UserAgent,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NotifySubscriptionID,
 	)
 	return i, err
 }

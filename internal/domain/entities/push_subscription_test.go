@@ -25,6 +25,18 @@ func TestNewPushSubscriptionSetsFields(t *testing.T) {
 	require.Equal(t, variants.P256dh, s.P256dh())
 	require.Equal(t, variants.Auth, s.Auth())
 	require.Equal(t, variants.UserAgent, s.UserAgent())
+	require.Equal(t, uuid.Nil, s.NotifySubscriptionID())
+}
+
+func TestNewPushSubscriptionKeepsNotifySubscriptionID(t *testing.T) {
+	t.Parallel()
+
+	id := uuid.Must(uuid.NewV7())
+	variants := validPushSubscriptionVariants()
+	variants.NotifySubscriptionID = id
+
+	s := NewPushSubscription(variants)
+	require.Equal(t, id, s.NotifySubscriptionID())
 }
 
 func TestCreatedPushSubscriptionRestoresIdentity(t *testing.T) {
