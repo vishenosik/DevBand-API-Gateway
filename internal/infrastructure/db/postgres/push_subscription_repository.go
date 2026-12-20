@@ -2,9 +2,14 @@ package postgres
 
 import (
 	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
+	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
@@ -22,18 +27,44 @@ func (r *pushSubscriptionRepository) Upsert(
 ) (*entities.PushSubscription, error) {
 	s := sub.Value
 	row, err := r.queries.UpsertPushSubscription(ctx, db.UpsertPushSubscriptionParams{
-		ID:        s.ID(),
-		Endpoint:  s.Endpoint(),
-		P256dh:    s.P256dh(),
-		Auth:      s.Auth(),
-		UserAgent: textFromString(s.UserAgent()),
-		CreatedAt: timestamptzFromTime(s.CreatedAt()),
-		UpdatedAt: timestamptzFromTime(s.UpdatedAt()),
+		ID:                   s.ID(),
+		Endpoint:             s.Endpoint(),
+		P256dh:               s.P256dh(),
+		Auth:                 s.Auth(),
+		UserAgent:            textFromString(s.UserAgent()),
+		NotifySubscriptionID: pgUUIDFromUUID(s.NotifySubscriptionID()),
+		CreatedAt:            timestamptzFromTime(s.CreatedAt()),
+		UpdatedAt:            timestamptzFromTime(s.UpdatedAt()),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return fromDBPushSubscription(row), nil
+}
+
+func (r *pushSubscriptionRepository) FindByEndpoint(
+	ctx context.Context,
+	endpoint string,
+) (*entities.PushSubscription, error) {
+	row, err := r.queries.GetPushSubscriptionByEndpoint(ctx, endpoint)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, xerrors.ErrNotFound
+		}
+		return nil, err
+	}
+	return fromDBPushSubscription(row), nil
+}
+
+func (r *pushSubscriptionRepository) SetNotifySubscriptionID(
+	ctx context.Context,
+	endpoint string,
+	notifySubscriptionID uuid.UUID,
+) error {
+	return r.queries.SetPushNotifySubscriptionID(ctx, db.SetPushNotifySubscriptionIDParams{
+		Endpoint:             endpoint,
+		NotifySubscriptionID: pgUUIDFromUUID(notifySubscriptionID),
+	})
 }
 
 func (r *pushSubscriptionRepository) DeleteByEndpoint(ctx context.Context, endpoint string) error {
@@ -55,10 +86,11 @@ func (r *pushSubscriptionRepository) List(ctx context.Context) ([]*entities.Push
 func fromDBPushSubscription(row db.PushSubscription) *entities.PushSubscription {
 	return entities.NewPushSubscription(
 		entities.PushSubscriptionVariants{
-			Endpoint:  row.Endpoint,
-			P256dh:    row.P256dh,
-			Auth:      row.Auth,
-			UserAgent: stringFromText(row.UserAgent),
+			Endpoint:             row.Endpoint,
+			P256dh:               row.P256dh,
+			Auth:                 row.Auth,
+			UserAgent:            stringFromText(row.UserAgent),
+			NotifySubscriptionID: uuidFromPgUUID(row.NotifySubscriptionID),
 		},
 		entities.CreatedPushSubscription(entities.Base{
 			ID:        row.ID,

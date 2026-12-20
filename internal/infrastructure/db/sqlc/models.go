@@ -343,13 +343,14 @@ type Host struct {
 }
 
 type PushSubscription struct {
-	ID        uuid.UUID          `db:"id" json:"id"`
-	Endpoint  string             `db:"endpoint" json:"endpoint"`
-	P256dh    string             `db:"p256dh" json:"p256dh"`
-	Auth      string             `db:"auth" json:"auth"`
-	UserAgent pgtype.Text        `db:"user_agent" json:"user_agent"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	Endpoint             string             `db:"endpoint" json:"endpoint"`
+	P256dh               string             `db:"p256dh" json:"p256dh"`
+	Auth                 string             `db:"auth" json:"auth"`
+	UserAgent            pgtype.Text        `db:"user_agent" json:"user_agent"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	NotifySubscriptionID pgtype.UUID        `db:"notify_subscription_id" json:"notify_subscription_id"`
 }
 
 type Service struct {

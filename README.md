@@ -173,6 +173,10 @@ mutation {
 | `VAPID_PUBLIC_KEY` | — | Public VAPID key |
 | `VAPID_PRIVATE_KEY` | — | Private VAPID key |
 | `VAPID_SUBJECT` | `ops@example.com` | VAPID subject |
+| `NOTIFY_GRPC_ADDR` | — | Notify gRPC address (`host:port`); empty keeps only in-process web push |
+| `NOTIFY_GRPC_INSECURE` | `true` | Skip TLS when talking to notify gRPC (internal mesh) |
+| `NOTIFY_API_KEY` | — | Caller-service API key (`ntf_…`); not logged |
+| `NOTIFY_AMQP_URL` | — | RabbitMQ AMQP URL for notify push delivery; not logged |
 | `TELEGRAM_BOT_TOKEN` | — | BotFather token; never returned via API or logged |
 | `TELEGRAM_SUBSCRIBE_KEY` | — | Secret for `/start` on the bot; empty rejects subscriptions |
 | `DUTY_TIMEZONE` | `UTC` | Timezone for the duty calendar and morning reminder |

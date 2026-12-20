@@ -3,6 +3,7 @@ package entities
 import (
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/go-multierror"
 
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
@@ -10,19 +11,21 @@ import (
 
 type PushSubscription struct {
 	base
-	endpoint  string
-	p256dh    string
-	auth      string
-	userAgent string
+	endpoint             string
+	p256dh               string
+	auth                 string
+	userAgent            string
+	notifySubscriptionID uuid.UUID
 }
 
 func NewPushSubscription(variants PushSubscriptionVariants, opts ...func(*PushSubscription)) *PushSubscription {
 	s := &PushSubscription{
-		base:      newBase(),
-		endpoint:  variants.Endpoint,
-		p256dh:    variants.P256dh,
-		auth:      variants.Auth,
-		userAgent: variants.UserAgent,
+		base:                 newBase(),
+		endpoint:             variants.Endpoint,
+		p256dh:               variants.P256dh,
+		auth:                 variants.Auth,
+		userAgent:            variants.UserAgent,
+		notifySubscriptionID: variants.NotifySubscriptionID,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -44,13 +47,16 @@ func (s *PushSubscription) Auth() string { return s.auth }
 
 func (s *PushSubscription) UserAgent() string { return s.userAgent }
 
+func (s *PushSubscription) NotifySubscriptionID() uuid.UUID { return s.notifySubscriptionID }
+
 type ValidatedPushSubscription = *Validated[*PushSubscription]
 
 type PushSubscriptionVariants struct {
-	Endpoint  string
-	P256dh    string
-	Auth      string
-	UserAgent string
+	Endpoint             string
+	P256dh               string
+	Auth                 string
+	UserAgent            string
+	NotifySubscriptionID uuid.UUID
 }
 
 func (s PushSubscription) validate() error {

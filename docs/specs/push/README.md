@@ -92,6 +92,18 @@ npx web-push generate-vapid-keys --json
 
 Без настроенных ключей отправка пропускается (debug-лог), API подписки остаётся доступным.
 
+## Notify (optional replacement path)
+
+In-process VAPID delivery is unchanged. When `NOTIFY_GRPC_ADDR`, `NOTIFY_API_KEY`, and `NOTIFY_AMQP_URL` are set, the gateway also:
+
+1. Dual-writes `Subscribe` / `Unsubscribe` to notify over gRPC (`x-api-key`).
+2. Stores `push_subscriptions.notify_subscription_id` returned by notify.
+3. Fans out `PushNotifier` delivery to both the local webpush sender and notify's RabbitMQ `notify.push.send` queue.
+
+REST `/push` stays the same. If notify is down at startup, the gateway logs the error and keeps the in-process path.
+
+During migration, use the same VAPID key pair on notify and this service (or accept that new subscriptions use notify's public key when it is reachable).
+
 ## Безопасность
 
 - Приватный VAPID-ключ только в env/config, не отдавать клиенту.
