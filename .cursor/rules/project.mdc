@@ -1,0 +1,56 @@
+---
+description: Project layout source of truth. Follow docs/specs/structure.yaml; ask before changing structure; sync spec when adding directories.
+alwaysApply: true
+---
+
+# Project Structure
+
+The canonical project layout is defined in `docs/specs/structure.yaml`.
+**Always read it before creating, moving, or naming packages and directories.**
+
+## Placement Rules
+
+1. Place every new file in the directory that matches its layer and responsibility in `structure.yaml`.
+2. Use existing domain/component subdirectories (e.g. `services/usecases/{entity}/`, `infrastructure/db/postgres/{entity}/`, `interface/api/rest/{entity}/`) — do not invent parallel layouts.
+3. Respect onion architecture boundaries from the spec: domain → services → infrastructure / interface; no upward imports.
+
+## When Structure Does Not Fit
+
+If the task requires a location **not described** in `structure.yaml`:
+
+1. **Stop** — do not create the directory or file yet.
+2. **Ask the user** whether to:
+   - extend the project structure (add a new directory to the spec), or
+   - place the code in an existing directory from the spec.
+3. Proceed only after the user confirms the approach.
+
+Do not silently add top-level folders, new layers, or alternate naming conventions.
+
+## Syncing structure.yaml After New Directories
+
+When you **create a new directory** (after user approval or as an explicit part of the task):
+
+1. Complete the code change in the new directory.
+2. **Launch a separate subagent** (Task tool, `generalPurpose`) to update `docs/specs/structure.yaml`:
+   - read the current spec and the directories actually added;
+   - add the new node under the correct parent with a `description`;
+   - match the existing YAML shape (`description`, optional `children`);
+   - do not remove or rename existing entries unless the user asked for that.
+3. Do not consider the task done until the spec subagent has finished (or the user explicitly skips spec sync).
+
+Example subagent prompt:
+
+```
+Update docs/specs/structure.yaml in dashboard-backend.
+Added directories: internal/services/usecases/host/
+Parent in spec: internal → services → usecases
+Add a child entry with an English description of the directory purpose.
+Preserve existing entries and YAML formatting.
+```
+
+## Forbidden
+
+- Creating files outside `structure.yaml` without user confirmation.
+- Updating `structure.yaml` from memory without reading the current file.
+- Skipping spec sync when new directories were added.
+- Editing `internal/infrastructure/db/sqlc/` manually (generated code).
