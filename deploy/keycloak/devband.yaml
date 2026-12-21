@@ -63,9 +63,9 @@ clients:
 roles:
   client:
     devband:
-      - name: viewer
+      - name: services-viewer
         description: "View services: catalog, groups, hosts, endpoints, statuses, checks, charts, live snapshot, wiki"
-      - name: editor
+      - name: services-editor
         description: "Edit services: create, update, and delete services and groups, including mute and alert threshold; edit wiki"
       - name: admin
         description: "DevBand admin: Telegram settings (bot, chats, templates)"
