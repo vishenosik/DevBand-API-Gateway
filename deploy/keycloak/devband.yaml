@@ -63,13 +63,17 @@ clients:
 roles:
   client:
     devband:
-      - name: services-viewer
-        description: "View services: catalog, groups, hosts, endpoints, statuses, checks, charts, live snapshot, wiki"
-      - name: services-editor
-        description: "Edit services: create, update, and delete services and groups, including mute and alert threshold; edit wiki"
+      - name: services.viewer
+        description: "View services: catalog, groups, hosts, endpoints, statuses, checks, charts, live snapshot, wiki, duty calendar"
+      - name: services.editor
+        description: "Edit services: create, update, and delete services and groups, including mute and alert threshold; edit wiki and duty calendar"
       - name: admin
         description: "DevBand admin: Telegram settings (bot, chats, templates)"
-      - name: wiki-viewer
+      - name: wiki.viewer
         description: "View wiki sections and documents"
-      - name: wiki-editor
+      - name: wiki.editor
         description: "Edit wiki sections and documents"
+      - name: duty.viewer
+        description: "View duty calendar, members, and today's assignments"
+      - name: duty.editor
+        description: "Edit duty members, assignments, vacations, and holidays"

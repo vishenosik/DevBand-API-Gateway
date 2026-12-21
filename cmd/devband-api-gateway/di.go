@@ -515,31 +515,28 @@ func (d *diContainer) EventBus() *eventbus.EventBus {
 	return d.eventBus
 }
 
-// TokenVerifier returns the OIDC JWT verifier when KEYCLOAK_URL is set; otherwise nil (auth off).
+// TokenVerifier returns the OIDC JWT verifier for the configured identity provider.
+// Empty provider config (for keycloak: empty KEYCLOAK_URL) leaves auth off (nil verifier).
 func (d *diContainer) TokenVerifier() repositories.TokenVerifier {
 	if d.tokenVerifier == nil {
 		cfg := d.Config().Auth
-		if !cfg.Enabled() {
-			slog.Info("OIDC auth disabled (KEYCLOAK_URL empty)")
-			return nil
-		}
-
-		verifier, err := oidc.NewVerifier(context.Background(), oidc.Config{
-			IssuerURL:          cfg.IssuerURL(),
-			ClientID:           cfg.KeycloakClientID,
-			InsecureSkipVerify: cfg.KeycloakInsecureSkipVerify,
-		})
+		verifier, err := oidc.NewVerifier(context.Background(), cfg)
 		if err != nil {
 			slog.Error("failed to init OIDC verifier", logs.Error(err),
+				slog.String("provider", cfg.ProviderName()),
 				slog.String("issuer", cfg.IssuerURL()),
-				slog.String("client_id", cfg.KeycloakClientID),
 			)
 			os.Exit(1)
 		}
+		if verifier == nil {
+			slog.Info("OIDC auth disabled")
+			return nil
+		}
 		d.tokenVerifier = verifier
 		slog.Info("OIDC auth enabled",
+			slog.String("provider", cfg.ProviderName()),
 			slog.String("issuer", cfg.IssuerURL()),
-			slog.String("client_id", cfg.KeycloakClientID),
+			slog.String("client_id", cfg.Keycloak.ClientID),
 		)
 	}
 
