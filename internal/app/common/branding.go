@@ -10,7 +10,7 @@ import (
 type BrandingResult struct {
 	ServiceName string
 	LogoURL     *string
-	FaviconURL  *string
+	LogoDarkURL *string
 	UpdatedAt   time.Time
 }
 
@@ -33,9 +33,9 @@ func BrandingFromEntity(branding *entities.InstanceBranding) *BrandingResult {
 		url := versionedURL(entities.BrandingLogoURLPath, branding.UpdatedAt())
 		result.LogoURL = &url
 	}
-	if !branding.Favicon().Empty() {
-		url := versionedURL(entities.BrandingFaviconURLPath, branding.UpdatedAt())
-		result.FaviconURL = &url
+	if !branding.LogoDark().Empty() {
+		url := versionedURL(entities.BrandingLogoDarkURLPath, branding.UpdatedAt())
+		result.LogoDarkURL = &url
 	}
 	return result
 }

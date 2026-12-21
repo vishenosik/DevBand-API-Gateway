@@ -123,6 +123,7 @@ func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.Telegr
 				brandingHandler := rest.NewBrandingHandler(brandingUC)
 				r.Method(http.MethodGet, "/branding", brandingHandler.Get())
 				r.Method(http.MethodGet, "/branding/logo", brandingHandler.GetLogo())
+				r.Method(http.MethodGet, "/branding/logo-dark", brandingHandler.GetLogoDark())
 				r.Method(http.MethodGet, "/branding/favicon", brandingHandler.GetFavicon())
 			}
 		})
@@ -176,8 +177,8 @@ func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.Telegr
 					r.Method(http.MethodPost, "/", brandingHandler.Update())
 					r.Method(http.MethodPut, "/logo", brandingHandler.UploadLogo())
 					r.Method(http.MethodDelete, "/logo", brandingHandler.ClearLogo())
-					r.Method(http.MethodPut, "/favicon", brandingHandler.UploadFavicon())
-					r.Method(http.MethodDelete, "/favicon", brandingHandler.ClearFavicon())
+					r.Method(http.MethodPut, "/logo-dark", brandingHandler.UploadLogoDark())
+					r.Method(http.MethodDelete, "/logo-dark", brandingHandler.ClearLogoDark())
 				})
 			}
 		})

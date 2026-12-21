@@ -31,7 +31,7 @@ func (uc *useCase) Get(ctx context.Context) (*common.BrandingResult, error) {
 }
 
 func (uc *useCase) GetAsset(ctx context.Context, kind entities.BrandingAssetKind) (*common.BrandingAssetResult, error) {
-	if kind != entities.BrandingAssetLogo && kind != entities.BrandingAssetFavicon {
+	if !kind.Valid() {
 		return nil, xerrors.BrandingAssetKindInvalidError()
 	}
 	branding, err := uc.load(ctx)
@@ -66,7 +66,7 @@ func (uc *useCase) SetAsset(ctx context.Context, cmd *command.SetBrandingAssetCo
 	if cmd == nil {
 		return nil, xerrors.BrandingAssetRequiredError()
 	}
-	if cmd.Kind != entities.BrandingAssetLogo && cmd.Kind != entities.BrandingAssetFavicon {
+	if !cmd.Kind.Valid() {
 		return nil, xerrors.BrandingAssetKindInvalidError()
 	}
 	if len(cmd.Body) == 0 {
@@ -95,7 +95,7 @@ func (uc *useCase) SetAsset(ctx context.Context, cmd *command.SetBrandingAssetCo
 }
 
 func (uc *useCase) ClearAsset(ctx context.Context, kind entities.BrandingAssetKind) (*common.BrandingResult, error) {
-	if kind != entities.BrandingAssetLogo && kind != entities.BrandingAssetFavicon {
+	if !kind.Valid() {
 		return nil, xerrors.BrandingAssetKindInvalidError()
 	}
 	branding, err := uc.load(ctx)

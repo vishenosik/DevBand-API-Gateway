@@ -78,7 +78,7 @@ root:
                 media:
                   description: Shared object-store media use cases — upload and download images and files into separate buckets.
                 branding:
-                  description: Instance branding use cases — service name, logo, and favicon for self-hosted deployments.
+                  description: Instance branding use cases — service name and light/dark logos (also used as favicon) for self-hosted deployments.
 
             wrappers:
               description: Application-layer decorators around use cases.

@@ -70,7 +70,6 @@ func TestGet_DefaultsWhenMissing(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, entities.DefaultServiceName, result.ServiceName)
 	require.Nil(t, result.LogoURL)
-	require.Nil(t, result.FaviconURL)
 }
 
 func TestUpdateName_PersistsCustomName(t *testing.T) {
@@ -133,13 +132,40 @@ func TestSetAndClearLogo(t *testing.T) {
 	require.ErrorIs(t, err, xerrors.ErrNotFound)
 }
 
+func TestSetAndClearDarkLogo(t *testing.T) {
+	t.Parallel()
+
+	uc := New(&stubSettingsRepo{})
+	png := []byte{0x89, 0x50, 0x4e, 0x47}
+
+	saved, err := uc.SetAsset(context.Background(), &command.SetBrandingAssetCommand{
+		Kind:        entities.BrandingAssetLogoDark,
+		Filename:    "logo-dark.png",
+		ContentType: "image/png",
+		Size:        int64(len(png)),
+		Body:        png,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, saved.LogoDarkURL)
+	require.Contains(t, *saved.LogoDarkURL, entities.BrandingLogoDarkURLPath)
+	require.Nil(t, saved.LogoURL)
+
+	asset, err := uc.GetAsset(context.Background(), entities.BrandingAssetLogoDark)
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(png, asset.Data))
+
+	cleared, err := uc.ClearAsset(context.Background(), entities.BrandingAssetLogoDark)
+	require.NoError(t, err)
+	require.Nil(t, cleared.LogoDarkURL)
+}
+
 func TestSetAsset_TooLarge(t *testing.T) {
 	t.Parallel()
 
 	uc := New(&stubSettingsRepo{})
 	body := bytes.Repeat([]byte{1}, entities.MaxBrandingAssetBytes+1)
 	_, err := uc.SetAsset(context.Background(), &command.SetBrandingAssetCommand{
-		Kind:        entities.BrandingAssetFavicon,
+		Kind:        entities.BrandingAssetLogo,
 		Filename:    "icon.png",
 		ContentType: "image/png",
 		Size:        int64(len(body)),

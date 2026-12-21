@@ -14,19 +14,23 @@ import (
 )
 
 const (
-	DefaultServiceName     = "DevBand"
-	MaxServiceNameLen      = 80
-	MaxBrandingAssetBytes  = 1 << 20
-	BrandingLogoURLPath    = "/api/service/branding/logo"
-	BrandingFaviconURLPath = "/api/service/branding/favicon"
+	DefaultServiceName      = "DevBand"
+	MaxServiceNameLen       = 80
+	MaxBrandingAssetBytes   = 1 << 20
+	BrandingLogoURLPath     = "/api/service/branding/logo"
+	BrandingLogoDarkURLPath = "/api/service/branding/logo-dark"
 )
 
 type BrandingAssetKind string
 
 const (
-	BrandingAssetLogo    BrandingAssetKind = "logo"
-	BrandingAssetFavicon BrandingAssetKind = "favicon"
+	BrandingAssetLogo     BrandingAssetKind = "logo"
+	BrandingAssetLogoDark BrandingAssetKind = "logo_dark"
 )
+
+func (k BrandingAssetKind) Valid() bool {
+	return k == BrandingAssetLogo || k == BrandingAssetLogoDark
+}
 
 type BrandingAsset struct {
 	ContentType string
@@ -50,14 +54,14 @@ func (a *BrandingAsset) Empty() bool {
 type InstanceBranding struct {
 	serviceName string
 	logo        *BrandingAsset
-	favicon     *BrandingAsset
+	logoDark    *BrandingAsset
 	updatedAt   time.Time
 }
 
 type InstanceBrandingVariants struct {
 	ServiceName string
 	Logo        *BrandingAsset
-	Favicon     *BrandingAsset
+	LogoDark    *BrandingAsset
 	UpdatedAt   time.Time
 }
 
@@ -73,7 +77,7 @@ func NewInstanceBranding(variants InstanceBrandingVariants) *InstanceBranding {
 	return &InstanceBranding{
 		serviceName: name,
 		logo:        variants.Logo.Clone(),
-		favicon:     variants.Favicon.Clone(),
+		logoDark:    variants.LogoDark.Clone(),
 		updatedAt:   updatedAt.UTC(),
 	}
 }
@@ -88,7 +92,7 @@ func (b *InstanceBranding) ServiceName() string { return b.serviceName }
 
 func (b *InstanceBranding) Logo() *BrandingAsset { return b.logo.Clone() }
 
-func (b *InstanceBranding) Favicon() *BrandingAsset { return b.favicon.Clone() }
+func (b *InstanceBranding) LogoDark() *BrandingAsset { return b.logoDark.Clone() }
 
 func (b *InstanceBranding) UpdatedAt() time.Time { return b.updatedAt }
 
@@ -96,8 +100,8 @@ func (b *InstanceBranding) Asset(kind BrandingAssetKind) *BrandingAsset {
 	switch kind {
 	case BrandingAssetLogo:
 		return b.Logo()
-	case BrandingAssetFavicon:
-		return b.Favicon()
+	case BrandingAssetLogoDark:
+		return b.LogoDark()
 	default:
 		return nil
 	}
@@ -115,8 +119,8 @@ func (b *InstanceBranding) SetAsset(kind BrandingAssetKind, asset *BrandingAsset
 	switch kind {
 	case BrandingAssetLogo:
 		b.logo = asset.Clone()
-	case BrandingAssetFavicon:
-		b.favicon = asset.Clone()
+	case BrandingAssetLogoDark:
+		b.logoDark = asset.Clone()
 	default:
 		return xerrors.BrandingAssetKindInvalidError()
 	}
@@ -144,7 +148,7 @@ func (b InstanceBranding) validate() error {
 	if assetErr := validateBrandingAsset(b.logo); assetErr != nil {
 		err = multierror.Append(err, assetErr)
 	}
-	if assetErr := validateBrandingAsset(b.favicon); assetErr != nil {
+	if assetErr := validateBrandingAsset(b.logoDark); assetErr != nil {
 		err = multierror.Append(err, assetErr)
 	}
 
@@ -203,7 +207,7 @@ func NormalizeBrandingContentType(raw string) string {
 type brandingSettingsDocument struct {
 	ServiceName string                 `json:"service_name"`
 	Logo        *brandingAssetDocument `json:"logo,omitempty"`
-	Favicon     *brandingAssetDocument `json:"favicon,omitempty"`
+	LogoDark    *brandingAssetDocument `json:"logo_dark,omitempty"`
 }
 
 type brandingAssetDocument struct {
@@ -218,7 +222,7 @@ func (b *InstanceBranding) MarshalSettings() (json.RawMessage, error) {
 	payload, err := json.Marshal(brandingSettingsDocument{
 		ServiceName: b.serviceName,
 		Logo:        assetDocument(b.logo),
-		Favicon:     assetDocument(b.favicon),
+		LogoDark:    assetDocument(b.logoDark),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("marshal branding settings: %w", err)
@@ -237,7 +241,7 @@ func UnmarshalInstanceBranding(settings json.RawMessage, updatedAt time.Time) (*
 	return NewInstanceBranding(InstanceBrandingVariants{
 		ServiceName: doc.ServiceName,
 		Logo:        assetFromDocument(doc.Logo),
-		Favicon:     assetFromDocument(doc.Favicon),
+		LogoDark:    assetFromDocument(doc.LogoDark),
 		UpdatedAt:   updatedAt,
 	}), nil
 }

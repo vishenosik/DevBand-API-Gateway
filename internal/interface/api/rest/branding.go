@@ -44,8 +44,12 @@ func (h *BrandingHandler) GetLogo() http.Handler {
 	return h.getAsset(entities.BrandingAssetLogo)
 }
 
+func (h *BrandingHandler) GetLogoDark() http.Handler {
+	return h.getAsset(entities.BrandingAssetLogoDark)
+}
+
 func (h *BrandingHandler) GetFavicon() http.Handler {
-	return h.getAsset(entities.BrandingAssetFavicon)
+	return h.getAsset(entities.BrandingAssetLogo)
 }
 
 func (h *BrandingHandler) getAsset(kind entities.BrandingAssetKind) http.Handler {
@@ -90,8 +94,8 @@ func (h *BrandingHandler) UploadLogo() http.Handler {
 	return h.uploadAsset(entities.BrandingAssetLogo)
 }
 
-func (h *BrandingHandler) UploadFavicon() http.Handler {
-	return h.uploadAsset(entities.BrandingAssetFavicon)
+func (h *BrandingHandler) UploadLogoDark() http.Handler {
+	return h.uploadAsset(entities.BrandingAssetLogoDark)
 }
 
 func (h *BrandingHandler) uploadAsset(kind entities.BrandingAssetKind) http.Handler {
@@ -134,8 +138,8 @@ func (h *BrandingHandler) ClearLogo() http.Handler {
 	return h.clearAsset(entities.BrandingAssetLogo)
 }
 
-func (h *BrandingHandler) ClearFavicon() http.Handler {
-	return h.clearAsset(entities.BrandingAssetFavicon)
+func (h *BrandingHandler) ClearLogoDark() http.Handler {
+	return h.clearAsset(entities.BrandingAssetLogoDark)
 }
 
 func (h *BrandingHandler) clearAsset(kind entities.BrandingAssetKind) http.Handler {
@@ -156,7 +160,7 @@ func brandingResponse(result *common.BrandingResult) dto.BrandingResponse {
 	return dto.BrandingResponse{
 		ServiceName: result.ServiceName,
 		LogoURL:     result.LogoURL,
-		FaviconURL:  result.FaviconURL,
+		LogoDarkURL: result.LogoDarkURL,
 		UpdatedAt:   result.UpdatedAt,
 	}
 }
