@@ -168,7 +168,7 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
-		DutyCalendar         func(childComplexity int, from, to string) int
+		DutyCalendar         func(childComplexity int, from string, to string) int
 		DutyMembers          func(childComplexity int) int
 		DutyToday            func(childComplexity int) int
 		LatestCheckResults   func(childComplexity int, serviceID string, limit *int) int
@@ -178,7 +178,7 @@ type ComplexityRoot struct {
 		ServiceGroups        func(childComplexity int) int
 		ServiceState         func(childComplexity int, serviceID string) int
 		Services             func(childComplexity int, groupID *string) int
-		ServicesAvailability func(childComplexity int, serviceIds []string, from, to time.Time) int
+		ServicesAvailability func(childComplexity int, serviceIds []string, from time.Time, to time.Time) int
 		WikiDocument         func(childComplexity int, id string) int
 		WikiTree             func(childComplexity int) int
 	}
@@ -327,9 +327,9 @@ type QueryResolver interface {
 	ServiceGroup(ctx context.Context, id string) (*ServiceGroup, error)
 	ServiceState(ctx context.Context, serviceID string) (*ServiceState, error)
 	LatestCheckResults(ctx context.Context, serviceID string, limit *int) ([]*CheckResult, error)
-	ServicesAvailability(ctx context.Context, serviceIds []string, from, to time.Time) ([]*ServiceAvailability, error)
+	ServicesAvailability(ctx context.Context, serviceIds []string, from time.Time, to time.Time) ([]*ServiceAvailability, error)
 	DutyMembers(ctx context.Context) ([]*DutyMember, error)
-	DutyCalendar(ctx context.Context, from, to string) (*DutyCalendar, error)
+	DutyCalendar(ctx context.Context, from string, to string) (*DutyCalendar, error)
 	DutyToday(ctx context.Context) (*DutyToday, error)
 	WikiTree(ctx context.Context) (*WikiTree, error)
 	WikiDocument(ctx context.Context, id string) (*WikiDocument, error)
@@ -1965,9 +1965,9 @@ type Query {
   service_state(service_id: ID!): ServiceState @require(permission: "services.view")
   latest_check_results(service_id: ID!, limit: Int = 50): [CheckResult!]! @require(permission: "services.view")
   services_availability(service_ids: [ID!]!, from: Time!, to: Time!): [ServiceAvailability!]! @require(permission: "services.view")
-  duty_members: [DutyMember!]! @require(permission: "services.view")
-  duty_calendar(from: String!, to: String!): DutyCalendar! @require(permission: "services.view")
-  duty_today: DutyToday! @require(permission: "services.view")
+  duty_members: [DutyMember!]! @require(permission: "duty.view")
+  duty_calendar(from: String!, to: String!): DutyCalendar! @require(permission: "duty.view")
+  duty_today: DutyToday! @require(permission: "duty.view")
 }
 
 type Mutation {
@@ -1977,18 +1977,18 @@ type Mutation {
   create_service_group(input: CreateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
   update_service_group(input: UpdateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
   delete_service_group(id: ID!): DeletePayload! @require(permission: "services.edit")
-  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
-  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
-  delete_duty_member(id: ID!): DeletePayload! @require(permission: "services.edit")
-  set_duty(input: SetDutyInput!): DutyDayPayload! @require(permission: "services.edit")
-  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  clear_duty(input: ClearDutyInput!): DutyDayPayload! @require(permission: "services.edit")
-  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  set_vacation(input: SetVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  set_holiday(input: SetHolidayInput!): DutyDayPayload! @require(permission: "services.edit")
-  clear_holiday(date: String!): DutyDayPayload! @require(permission: "services.edit")
+  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload! @require(permission: "duty.edit")
+  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload! @require(permission: "duty.edit")
+  delete_duty_member(id: ID!): DeletePayload! @require(permission: "duty.edit")
+  set_duty(input: SetDutyInput!): DutyDayPayload! @require(permission: "duty.edit")
+  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  clear_duty(input: ClearDutyInput!): DutyDayPayload! @require(permission: "duty.edit")
+  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  set_vacation(input: SetVacationInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  set_holiday(input: SetHolidayInput!): DutyDayPayload! @require(permission: "duty.edit")
+  clear_holiday(date: String!): DutyDayPayload! @require(permission: "duty.edit")
 }
 `, BuiltIn: false},
 	{Name: "../schema/wiki.graphqls", Input: `type WikiSection {
@@ -3219,7 +3219,6 @@ func (ec *executionContext) _AvailabilityBucket_started_at(ctx context.Context, 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_AvailabilityBucket_started_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AvailabilityBucket", field, false, false, "Time")
 }
@@ -3243,7 +3242,6 @@ func (ec *executionContext) _AvailabilityBucket_ended_at(ctx context.Context, fi
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_AvailabilityBucket_ended_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AvailabilityBucket", field, false, false, "Time")
 }
@@ -3267,7 +3265,6 @@ func (ec *executionContext) _AvailabilityBucket_status(ctx context.Context, fiel
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_AvailabilityBucket_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AvailabilityBucket", field, false, false, "ServiceStatus")
 }
@@ -3291,7 +3288,6 @@ func (ec *executionContext) _AvailabilityBucket_run_count(ctx context.Context, f
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_AvailabilityBucket_run_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AvailabilityBucket", field, false, false, "Int")
 }
@@ -3315,7 +3311,6 @@ func (ec *executionContext) _AvailabilityBucket_healthy_count(ctx context.Contex
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_AvailabilityBucket_healthy_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AvailabilityBucket", field, false, false, "Int")
 }
@@ -3339,7 +3334,6 @@ func (ec *executionContext) _AvailabilityBucket_latency_ms_avg(ctx context.Conte
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_AvailabilityBucket_latency_ms_avg(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AvailabilityBucket", field, false, false, "Int")
 }
@@ -3363,7 +3357,6 @@ func (ec *executionContext) _AvailabilityBucket_latency_ms_max(ctx context.Conte
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_AvailabilityBucket_latency_ms_max(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AvailabilityBucket", field, false, false, "Int")
 }
@@ -3387,7 +3380,6 @@ func (ec *executionContext) _CheckResult_id(ctx context.Context, field graphql.C
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "ID")
 }
@@ -3411,7 +3403,6 @@ func (ec *executionContext) _CheckResult_service_id(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_service_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "ID")
 }
@@ -3435,7 +3426,6 @@ func (ec *executionContext) _CheckResult_host_id(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_host_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "ID")
 }
@@ -3459,7 +3449,6 @@ func (ec *executionContext) _CheckResult_endpoint_id(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_endpoint_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "ID")
 }
@@ -3483,7 +3472,6 @@ func (ec *executionContext) _CheckResult_check_run_id(ctx context.Context, field
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_check_run_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "ID")
 }
@@ -3507,7 +3495,6 @@ func (ec *executionContext) _CheckResult_url(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "String")
 }
@@ -3531,7 +3518,6 @@ func (ec *executionContext) _CheckResult_status(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "CheckStatus")
 }
@@ -3555,7 +3541,6 @@ func (ec *executionContext) _CheckResult_http_status_code(ctx context.Context, f
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_http_status_code(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "Int")
 }
@@ -3579,7 +3564,6 @@ func (ec *executionContext) _CheckResult_latency_ms(ctx context.Context, field g
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_latency_ms(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "Int")
 }
@@ -3603,7 +3587,6 @@ func (ec *executionContext) _CheckResult_error_message(ctx context.Context, fiel
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_error_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "String")
 }
@@ -3627,7 +3610,6 @@ func (ec *executionContext) _CheckResult_checked_at(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_CheckResult_checked_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CheckResult", field, false, false, "Time")
 }
@@ -3651,7 +3633,6 @@ func (ec *executionContext) _DeletePayload_success(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DeletePayload_success(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeletePayload", field, false, false, "Boolean")
 }
@@ -3675,7 +3656,6 @@ func (ec *executionContext) _DeletePayload_errors(ctx context.Context, field gra
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DeletePayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DeletePayload",
@@ -3708,7 +3688,6 @@ func (ec *executionContext) _DutyAssignment_member(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyAssignment_member(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyAssignment",
@@ -3741,7 +3720,6 @@ func (ec *executionContext) _DutyAssignment_role(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyAssignment_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyAssignment", field, false, false, "DutyMemberRole")
 }
@@ -3765,7 +3743,6 @@ func (ec *executionContext) _DutyCalendar_from(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyCalendar_from(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyCalendar", field, false, false, "String")
 }
@@ -3789,7 +3766,6 @@ func (ec *executionContext) _DutyCalendar_to(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyCalendar_to(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyCalendar", field, false, false, "String")
 }
@@ -3813,7 +3789,6 @@ func (ec *executionContext) _DutyCalendar_days(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyCalendar_days(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyCalendar",
@@ -3846,7 +3821,6 @@ func (ec *executionContext) _DutyCalendar_members(ctx context.Context, field gra
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyCalendar_members(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyCalendar",
@@ -3879,7 +3853,6 @@ func (ec *executionContext) _DutyCalendarPayload_calendar(ctx context.Context, f
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyCalendarPayload_calendar(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyCalendarPayload",
@@ -3912,7 +3885,6 @@ func (ec *executionContext) _DutyCalendarPayload_errors(ctx context.Context, fie
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyCalendarPayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyCalendarPayload",
@@ -3945,7 +3917,6 @@ func (ec *executionContext) _DutyDay_date(ctx context.Context, field graphql.Col
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDay_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyDay", field, false, false, "String")
 }
@@ -3969,7 +3940,6 @@ func (ec *executionContext) _DutyDay_weekday(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDay_weekday(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyDay", field, false, false, "Int")
 }
@@ -3993,7 +3963,6 @@ func (ec *executionContext) _DutyDay_is_weekend(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDay_is_weekend(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyDay", field, false, false, "Boolean")
 }
@@ -4017,7 +3986,6 @@ func (ec *executionContext) _DutyDay_is_holiday(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDay_is_holiday(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyDay", field, false, false, "Boolean")
 }
@@ -4041,7 +4009,6 @@ func (ec *executionContext) _DutyDay_holiday_name(ctx context.Context, field gra
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDay_holiday_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyDay", field, false, false, "String")
 }
@@ -4065,7 +4032,6 @@ func (ec *executionContext) _DutyDay_assignments(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDay_assignments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyDay",
@@ -4098,7 +4064,6 @@ func (ec *executionContext) _DutyDay_vacations(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDay_vacations(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyDay",
@@ -4131,7 +4096,6 @@ func (ec *executionContext) _DutyDayPayload_day(ctx context.Context, field graph
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDayPayload_day(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyDayPayload",
@@ -4164,7 +4128,6 @@ func (ec *executionContext) _DutyDayPayload_errors(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyDayPayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyDayPayload",
@@ -4197,7 +4160,6 @@ func (ec *executionContext) _DutyMember_id(ctx context.Context, field graphql.Co
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMember_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyMember", field, false, false, "ID")
 }
@@ -4221,7 +4183,6 @@ func (ec *executionContext) _DutyMember_display_name(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMember_display_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyMember", field, false, false, "String")
 }
@@ -4245,7 +4206,6 @@ func (ec *executionContext) _DutyMember_telegram_username(ctx context.Context, f
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMember_telegram_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyMember", field, false, false, "String")
 }
@@ -4269,7 +4229,6 @@ func (ec *executionContext) _DutyMember_role(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMember_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyMember", field, false, false, "DutyMemberRole")
 }
@@ -4293,7 +4252,6 @@ func (ec *executionContext) _DutyMember_enabled(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMember_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyMember", field, false, false, "Boolean")
 }
@@ -4317,7 +4275,6 @@ func (ec *executionContext) _DutyMember_created_at(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMember_created_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyMember", field, false, false, "Time")
 }
@@ -4341,7 +4298,6 @@ func (ec *executionContext) _DutyMember_updated_at(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMember_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyMember", field, false, false, "Time")
 }
@@ -4365,7 +4321,6 @@ func (ec *executionContext) _DutyMemberPayload_member(ctx context.Context, field
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMemberPayload_member(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyMemberPayload",
@@ -4398,7 +4353,6 @@ func (ec *executionContext) _DutyMemberPayload_errors(ctx context.Context, field
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyMemberPayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyMemberPayload",
@@ -4431,7 +4385,6 @@ func (ec *executionContext) _DutyToday_date(ctx context.Context, field graphql.C
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyToday_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DutyToday", field, false, false, "String")
 }
@@ -4455,7 +4408,6 @@ func (ec *executionContext) _DutyToday_assignments(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_DutyToday_assignments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DutyToday",
@@ -4488,7 +4440,6 @@ func (ec *executionContext) _Endpoint_id(ctx context.Context, field graphql.Coll
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "ID")
 }
@@ -4512,7 +4463,6 @@ func (ec *executionContext) _Endpoint_service_id(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_service_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "ID")
 }
@@ -4536,7 +4486,6 @@ func (ec *executionContext) _Endpoint_name(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "String")
 }
@@ -4560,7 +4509,6 @@ func (ec *executionContext) _Endpoint_path(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "String")
 }
@@ -4584,7 +4532,6 @@ func (ec *executionContext) _Endpoint_enabled(ctx context.Context, field graphql
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "Boolean")
 }
@@ -4608,7 +4555,6 @@ func (ec *executionContext) _Endpoint_expected_http_status_codes(ctx context.Con
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_expected_http_status_codes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "Int")
 }
@@ -4632,7 +4578,6 @@ func (ec *executionContext) _Endpoint_created_at(ctx context.Context, field grap
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_created_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "Time")
 }
@@ -4656,7 +4601,6 @@ func (ec *executionContext) _Endpoint_updated_at(ctx context.Context, field grap
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Endpoint_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Endpoint", field, false, false, "Time")
 }
@@ -4680,7 +4624,6 @@ func (ec *executionContext) _Host_id(ctx context.Context, field graphql.Collecte
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Host_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Host", field, false, false, "ID")
 }
@@ -4704,7 +4647,6 @@ func (ec *executionContext) _Host_service_id(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Host_service_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Host", field, false, false, "ID")
 }
@@ -4728,7 +4670,6 @@ func (ec *executionContext) _Host_value(ctx context.Context, field graphql.Colle
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Host_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Host", field, false, false, "String")
 }
@@ -4752,7 +4693,6 @@ func (ec *executionContext) _Host_sort_order(ctx context.Context, field graphql.
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Host_sort_order(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Host", field, false, false, "Int")
 }
@@ -4776,7 +4716,6 @@ func (ec *executionContext) _Host_enabled(ctx context.Context, field graphql.Col
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Host_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Host", field, false, false, "Boolean")
 }
@@ -4800,7 +4739,6 @@ func (ec *executionContext) _Host_created_at(ctx context.Context, field graphql.
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Host_created_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Host", field, false, false, "Time")
 }
@@ -4824,7 +4762,6 @@ func (ec *executionContext) _Host_updated_at(ctx context.Context, field graphql.
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Host_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Host", field, false, false, "Time")
 }
@@ -4867,7 +4804,6 @@ func (ec *executionContext) _Mutation_create_service(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_create_service(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -4930,7 +4866,6 @@ func (ec *executionContext) _Mutation_update_service(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_update_service(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -4993,7 +4928,6 @@ func (ec *executionContext) _Mutation_delete_service(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_delete_service(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5056,7 +4990,6 @@ func (ec *executionContext) _Mutation_create_service_group(ctx context.Context, 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_create_service_group(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5119,7 +5052,6 @@ func (ec *executionContext) _Mutation_update_service_group(ctx context.Context, 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_update_service_group(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5182,7 +5114,6 @@ func (ec *executionContext) _Mutation_delete_service_group(ctx context.Context, 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_delete_service_group(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5223,7 +5154,7 @@ func (ec *executionContext) _Mutation_create_duty_member(ctx context.Context, fi
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyMemberPayload
 					return zeroVal, err
@@ -5245,7 +5176,6 @@ func (ec *executionContext) _Mutation_create_duty_member(ctx context.Context, fi
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_create_duty_member(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5286,7 +5216,7 @@ func (ec *executionContext) _Mutation_update_duty_member(ctx context.Context, fi
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyMemberPayload
 					return zeroVal, err
@@ -5308,7 +5238,6 @@ func (ec *executionContext) _Mutation_update_duty_member(ctx context.Context, fi
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_update_duty_member(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5349,7 +5278,7 @@ func (ec *executionContext) _Mutation_delete_duty_member(ctx context.Context, fi
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DeletePayload
 					return zeroVal, err
@@ -5371,7 +5300,6 @@ func (ec *executionContext) _Mutation_delete_duty_member(ctx context.Context, fi
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_delete_duty_member(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5412,7 +5340,7 @@ func (ec *executionContext) _Mutation_set_duty(ctx context.Context, field graphq
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -5434,7 +5362,6 @@ func (ec *executionContext) _Mutation_set_duty(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_set_duty(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5475,7 +5402,7 @@ func (ec *executionContext) _Mutation_set_duty_week(ctx context.Context, field g
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5497,7 +5424,6 @@ func (ec *executionContext) _Mutation_set_duty_week(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_set_duty_week(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5538,7 +5464,7 @@ func (ec *executionContext) _Mutation_clear_duty(ctx context.Context, field grap
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -5560,7 +5486,6 @@ func (ec *executionContext) _Mutation_clear_duty(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_clear_duty(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5601,7 +5526,7 @@ func (ec *executionContext) _Mutation_clear_duty_week(ctx context.Context, field
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5623,7 +5548,6 @@ func (ec *executionContext) _Mutation_clear_duty_week(ctx context.Context, field
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_clear_duty_week(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5664,7 +5588,7 @@ func (ec *executionContext) _Mutation_swap_duties(ctx context.Context, field gra
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5686,7 +5610,6 @@ func (ec *executionContext) _Mutation_swap_duties(ctx context.Context, field gra
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_swap_duties(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5727,7 +5650,7 @@ func (ec *executionContext) _Mutation_set_vacation(ctx context.Context, field gr
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5749,7 +5672,6 @@ func (ec *executionContext) _Mutation_set_vacation(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_set_vacation(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5790,7 +5712,7 @@ func (ec *executionContext) _Mutation_clear_vacation(ctx context.Context, field 
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5812,7 +5734,6 @@ func (ec *executionContext) _Mutation_clear_vacation(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_clear_vacation(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5853,7 +5774,7 @@ func (ec *executionContext) _Mutation_set_holiday(ctx context.Context, field gra
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -5875,7 +5796,6 @@ func (ec *executionContext) _Mutation_set_holiday(ctx context.Context, field gra
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_set_holiday(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -5916,7 +5836,7 @@ func (ec *executionContext) _Mutation_clear_holiday(ctx context.Context, field g
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -5938,7 +5858,6 @@ func (ec *executionContext) _Mutation_clear_holiday(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_clear_holiday(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -6001,7 +5920,6 @@ func (ec *executionContext) _Mutation_create_wiki_section(ctx context.Context, f
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_create_wiki_section(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -6064,7 +5982,6 @@ func (ec *executionContext) _Mutation_update_wiki_section(ctx context.Context, f
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_update_wiki_section(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -6127,7 +6044,6 @@ func (ec *executionContext) _Mutation_delete_wiki_section(ctx context.Context, f
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_delete_wiki_section(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -6190,7 +6106,6 @@ func (ec *executionContext) _Mutation_create_wiki_document(ctx context.Context, 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_create_wiki_document(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -6253,7 +6168,6 @@ func (ec *executionContext) _Mutation_update_wiki_document(ctx context.Context, 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_update_wiki_document(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -6316,7 +6230,6 @@ func (ec *executionContext) _Mutation_delete_wiki_document(ctx context.Context, 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Mutation_delete_wiki_document(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
@@ -6379,7 +6292,6 @@ func (ec *executionContext) _Query_services(ctx context.Context, field graphql.C
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_services(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6442,7 +6354,6 @@ func (ec *executionContext) _Query_service(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_service(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6505,7 +6416,6 @@ func (ec *executionContext) _Query_service_by_name(ctx context.Context, field gr
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_service_by_name(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6567,7 +6477,6 @@ func (ec *executionContext) _Query_service_groups(ctx context.Context, field gra
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_service_groups(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6619,7 +6528,6 @@ func (ec *executionContext) _Query_service_group(ctx context.Context, field grap
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_service_group(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6682,7 +6590,6 @@ func (ec *executionContext) _Query_service_state(ctx context.Context, field grap
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_service_state(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6745,7 +6652,6 @@ func (ec *executionContext) _Query_latest_check_results(ctx context.Context, fie
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_latest_check_results(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6808,7 +6714,6 @@ func (ec *executionContext) _Query_services_availability(ctx context.Context, fi
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_services_availability(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6848,7 +6753,7 @@ func (ec *executionContext) _Query_duty_members(ctx context.Context, field graph
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.view")
 				if err != nil {
 					var zeroVal []*DutyMember
 					return zeroVal, err
@@ -6870,7 +6775,6 @@ func (ec *executionContext) _Query_duty_members(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_duty_members(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6900,7 +6804,7 @@ func (ec *executionContext) _Query_duty_calendar(ctx context.Context, field grap
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.view")
 				if err != nil {
 					var zeroVal *DutyCalendar
 					return zeroVal, err
@@ -6922,7 +6826,6 @@ func (ec *executionContext) _Query_duty_calendar(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_duty_calendar(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -6962,7 +6865,7 @@ func (ec *executionContext) _Query_duty_today(ctx context.Context, field graphql
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.view")
 				if err != nil {
 					var zeroVal *DutyToday
 					return zeroVal, err
@@ -6984,7 +6887,6 @@ func (ec *executionContext) _Query_duty_today(ctx context.Context, field graphql
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_duty_today(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -7035,7 +6937,6 @@ func (ec *executionContext) _Query_wiki_tree(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_wiki_tree(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -7087,7 +6988,6 @@ func (ec *executionContext) _Query_wiki_document(ctx context.Context, field grap
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query_wiki_document(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -7132,7 +7032,6 @@ func (ec *executionContext) _Query___type(ctx context.Context, field graphql.Col
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query___type(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -7176,7 +7075,6 @@ func (ec *executionContext) _Query___schema(ctx context.Context, field graphql.C
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Query___schema(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
@@ -7209,7 +7107,6 @@ func (ec *executionContext) _Service_id(ctx context.Context, field graphql.Colle
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "ID")
 }
@@ -7233,7 +7130,6 @@ func (ec *executionContext) _Service_name(ctx context.Context, field graphql.Col
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "String")
 }
@@ -7257,7 +7153,6 @@ func (ec *executionContext) _Service_description(ctx context.Context, field grap
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "String")
 }
@@ -7281,7 +7176,6 @@ func (ec *executionContext) _Service_enabled(ctx context.Context, field graphql.
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Boolean")
 }
@@ -7305,7 +7199,6 @@ func (ec *executionContext) _Service_ping_timeout_ms(ctx context.Context, field 
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_ping_timeout_ms(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Int")
 }
@@ -7329,7 +7222,6 @@ func (ec *executionContext) _Service_poll_interval_sec(ctx context.Context, fiel
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_poll_interval_sec(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Int")
 }
@@ -7353,7 +7245,6 @@ func (ec *executionContext) _Service_group_id(ctx context.Context, field graphql
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_group_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "ID")
 }
@@ -7377,7 +7268,6 @@ func (ec *executionContext) _Service_group(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_group(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Service",
@@ -7410,7 +7300,6 @@ func (ec *executionContext) _Service_alerts_muted(ctx context.Context, field gra
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_alerts_muted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Boolean")
 }
@@ -7434,7 +7323,6 @@ func (ec *executionContext) _Service_alerts_muted_until(ctx context.Context, fie
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_alerts_muted_until(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Time")
 }
@@ -7458,7 +7346,6 @@ func (ec *executionContext) _Service_alert_after_failures(ctx context.Context, f
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_alert_after_failures(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Int")
 }
@@ -7482,7 +7369,6 @@ func (ec *executionContext) _Service_created_at(ctx context.Context, field graph
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_created_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Time")
 }
@@ -7506,7 +7392,6 @@ func (ec *executionContext) _Service_updated_at(ctx context.Context, field graph
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Service", field, false, false, "Time")
 }
@@ -7530,7 +7415,6 @@ func (ec *executionContext) _Service_hosts(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_hosts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Service",
@@ -7563,7 +7447,6 @@ func (ec *executionContext) _Service_endpoints(ctx context.Context, field graphq
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_endpoints(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Service",
@@ -7596,7 +7479,6 @@ func (ec *executionContext) _Service_state(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_Service_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Service",
@@ -7629,7 +7511,6 @@ func (ec *executionContext) _ServiceAvailability_service_id(ctx context.Context,
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceAvailability_service_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceAvailability", field, false, false, "ID")
 }
@@ -7653,7 +7534,6 @@ func (ec *executionContext) _ServiceAvailability_from(ctx context.Context, field
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceAvailability_from(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceAvailability", field, false, false, "Time")
 }
@@ -7677,7 +7557,6 @@ func (ec *executionContext) _ServiceAvailability_to(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceAvailability_to(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceAvailability", field, false, false, "Time")
 }
@@ -7701,7 +7580,6 @@ func (ec *executionContext) _ServiceAvailability_bucket_sec(ctx context.Context,
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceAvailability_bucket_sec(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceAvailability", field, false, false, "Int")
 }
@@ -7725,7 +7603,6 @@ func (ec *executionContext) _ServiceAvailability_uptime_percent(ctx context.Cont
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceAvailability_uptime_percent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceAvailability", field, false, false, "Float")
 }
@@ -7749,7 +7626,6 @@ func (ec *executionContext) _ServiceAvailability_buckets(ctx context.Context, fi
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceAvailability_buckets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ServiceAvailability",
@@ -7782,7 +7658,6 @@ func (ec *executionContext) _ServiceGroup_id(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceGroup_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceGroup", field, false, false, "ID")
 }
@@ -7806,7 +7681,6 @@ func (ec *executionContext) _ServiceGroup_name(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceGroup_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceGroup", field, false, false, "String")
 }
@@ -7830,7 +7704,6 @@ func (ec *executionContext) _ServiceGroup_description(ctx context.Context, field
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceGroup_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceGroup", field, false, false, "String")
 }
@@ -7854,7 +7727,6 @@ func (ec *executionContext) _ServiceGroup_created_at(ctx context.Context, field 
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceGroup_created_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceGroup", field, false, false, "Time")
 }
@@ -7878,7 +7750,6 @@ func (ec *executionContext) _ServiceGroup_updated_at(ctx context.Context, field 
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceGroup_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceGroup", field, false, false, "Time")
 }
@@ -7902,7 +7773,6 @@ func (ec *executionContext) _ServiceGroupPayload_group(ctx context.Context, fiel
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceGroupPayload_group(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ServiceGroupPayload",
@@ -7935,7 +7805,6 @@ func (ec *executionContext) _ServiceGroupPayload_errors(ctx context.Context, fie
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceGroupPayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ServiceGroupPayload",
@@ -7968,7 +7837,6 @@ func (ec *executionContext) _ServicePayload_service(ctx context.Context, field g
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServicePayload_service(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ServicePayload",
@@ -8001,7 +7869,6 @@ func (ec *executionContext) _ServicePayload_errors(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServicePayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ServicePayload",
@@ -8034,7 +7901,6 @@ func (ec *executionContext) _ServiceState_service_id(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_service_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "ID")
 }
@@ -8058,7 +7924,6 @@ func (ec *executionContext) _ServiceState_status(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "ServiceStatus")
 }
@@ -8082,7 +7947,6 @@ func (ec *executionContext) _ServiceState_last_check_at(ctx context.Context, fie
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_last_check_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "Time")
 }
@@ -8106,7 +7970,6 @@ func (ec *executionContext) _ServiceState_last_success_at(ctx context.Context, f
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_last_success_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "Time")
 }
@@ -8130,7 +7993,6 @@ func (ec *executionContext) _ServiceState_last_failure_at(ctx context.Context, f
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_last_failure_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "Time")
 }
@@ -8154,7 +8016,6 @@ func (ec *executionContext) _ServiceState_active_host_id(ctx context.Context, fi
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_active_host_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "ID")
 }
@@ -8178,7 +8039,6 @@ func (ec *executionContext) _ServiceState_active_endpoint_id(ctx context.Context
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_active_endpoint_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "ID")
 }
@@ -8202,7 +8062,6 @@ func (ec *executionContext) _ServiceState_consecutive_failures(ctx context.Conte
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_consecutive_failures(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "Int")
 }
@@ -8226,7 +8085,6 @@ func (ec *executionContext) _ServiceState_updated_at(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_ServiceState_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ServiceState", field, false, false, "Time")
 }
@@ -8250,7 +8108,6 @@ func (ec *executionContext) _UserError_message(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_UserError_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("UserError", field, false, false, "String")
 }
@@ -8274,7 +8131,6 @@ func (ec *executionContext) _UserError_code(ctx context.Context, field graphql.C
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_UserError_code(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("UserError", field, false, false, "String")
 }
@@ -8298,7 +8154,6 @@ func (ec *executionContext) _UserError_field(ctx context.Context, field graphql.
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_UserError_field(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("UserError", field, false, false, "String")
 }
@@ -8322,7 +8177,6 @@ func (ec *executionContext) _UserError_cause(ctx context.Context, field graphql.
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_UserError_cause(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("UserError", field, false, false, "String")
 }
@@ -8346,7 +8200,6 @@ func (ec *executionContext) _WikiDocument_id(ctx context.Context, field graphql.
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocument_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocument", field, false, false, "ID")
 }
@@ -8370,7 +8223,6 @@ func (ec *executionContext) _WikiDocument_section_id(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocument_section_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocument", field, false, false, "ID")
 }
@@ -8394,7 +8246,6 @@ func (ec *executionContext) _WikiDocument_title(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocument_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocument", field, false, false, "String")
 }
@@ -8418,7 +8269,6 @@ func (ec *executionContext) _WikiDocument_content(ctx context.Context, field gra
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocument_content(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocument", field, false, false, "String")
 }
@@ -8442,7 +8292,6 @@ func (ec *executionContext) _WikiDocument_created_at(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocument_created_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocument", field, false, false, "Time")
 }
@@ -8466,7 +8315,6 @@ func (ec *executionContext) _WikiDocument_updated_at(ctx context.Context, field 
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocument_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocument", field, false, false, "Time")
 }
@@ -8490,7 +8338,6 @@ func (ec *executionContext) _WikiDocumentPayload_document(ctx context.Context, f
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocumentPayload_document(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "WikiDocumentPayload",
@@ -8523,7 +8370,6 @@ func (ec *executionContext) _WikiDocumentPayload_errors(ctx context.Context, fie
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocumentPayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "WikiDocumentPayload",
@@ -8556,7 +8402,6 @@ func (ec *executionContext) _WikiDocumentSummary_id(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocumentSummary_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocumentSummary", field, false, false, "ID")
 }
@@ -8580,7 +8425,6 @@ func (ec *executionContext) _WikiDocumentSummary_section_id(ctx context.Context,
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocumentSummary_section_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocumentSummary", field, false, false, "ID")
 }
@@ -8604,7 +8448,6 @@ func (ec *executionContext) _WikiDocumentSummary_title(ctx context.Context, fiel
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocumentSummary_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocumentSummary", field, false, false, "String")
 }
@@ -8628,7 +8471,6 @@ func (ec *executionContext) _WikiDocumentSummary_updated_at(ctx context.Context,
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiDocumentSummary_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiDocumentSummary", field, false, false, "Time")
 }
@@ -8652,7 +8494,6 @@ func (ec *executionContext) _WikiSection_id(ctx context.Context, field graphql.C
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSection_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiSection", field, false, false, "ID")
 }
@@ -8676,7 +8517,6 @@ func (ec *executionContext) _WikiSection_parent_id(ctx context.Context, field gr
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSection_parent_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiSection", field, false, false, "ID")
 }
@@ -8700,7 +8540,6 @@ func (ec *executionContext) _WikiSection_title(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSection_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiSection", field, false, false, "String")
 }
@@ -8724,7 +8563,6 @@ func (ec *executionContext) _WikiSection_sort_order(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSection_sort_order(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiSection", field, false, false, "Int")
 }
@@ -8748,7 +8586,6 @@ func (ec *executionContext) _WikiSection_created_at(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSection_created_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiSection", field, false, false, "Time")
 }
@@ -8772,7 +8609,6 @@ func (ec *executionContext) _WikiSection_updated_at(ctx context.Context, field g
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSection_updated_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WikiSection", field, false, false, "Time")
 }
@@ -8796,7 +8632,6 @@ func (ec *executionContext) _WikiSectionPayload_section(ctx context.Context, fie
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSectionPayload_section(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "WikiSectionPayload",
@@ -8829,7 +8664,6 @@ func (ec *executionContext) _WikiSectionPayload_errors(ctx context.Context, fiel
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiSectionPayload_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "WikiSectionPayload",
@@ -8862,7 +8696,6 @@ func (ec *executionContext) _WikiTree_sections(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiTree_sections(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "WikiTree",
@@ -8895,7 +8728,6 @@ func (ec *executionContext) _WikiTree_documents(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext_WikiTree_documents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "WikiTree",
@@ -8928,7 +8760,6 @@ func (ec *executionContext) ___Directive_name(ctx context.Context, field graphql
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Directive_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Directive", field, false, false, "String")
 }
@@ -8952,7 +8783,6 @@ func (ec *executionContext) ___Directive_description(ctx context.Context, field 
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Directive_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Directive", field, true, false, "String")
 }
@@ -8976,7 +8806,6 @@ func (ec *executionContext) ___Directive_isRepeatable(ctx context.Context, field
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Directive_isRepeatable(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Directive", field, false, false, "Boolean")
 }
@@ -9000,7 +8829,6 @@ func (ec *executionContext) ___Directive_locations(ctx context.Context, field gr
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Directive_locations(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Directive", field, false, false, "__DirectiveLocation")
 }
@@ -9025,7 +8853,6 @@ func (ec *executionContext) ___Directive_args(ctx context.Context, field graphql
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Directive_args(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Directive",
@@ -9069,7 +8896,6 @@ func (ec *executionContext) ___EnumValue_name(ctx context.Context, field graphql
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___EnumValue_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__EnumValue", field, false, false, "String")
 }
@@ -9093,7 +8919,6 @@ func (ec *executionContext) ___EnumValue_description(ctx context.Context, field 
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___EnumValue_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__EnumValue", field, true, false, "String")
 }
@@ -9117,7 +8942,6 @@ func (ec *executionContext) ___EnumValue_isDeprecated(ctx context.Context, field
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___EnumValue_isDeprecated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__EnumValue", field, true, false, "Boolean")
 }
@@ -9141,7 +8965,6 @@ func (ec *executionContext) ___EnumValue_deprecationReason(ctx context.Context, 
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___EnumValue_deprecationReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__EnumValue", field, true, false, "String")
 }
@@ -9165,7 +8988,6 @@ func (ec *executionContext) ___Field_name(ctx context.Context, field graphql.Col
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Field_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Field", field, false, false, "String")
 }
@@ -9189,7 +9011,6 @@ func (ec *executionContext) ___Field_description(ctx context.Context, field grap
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Field_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Field", field, true, false, "String")
 }
@@ -9214,7 +9035,6 @@ func (ec *executionContext) ___Field_args(ctx context.Context, field graphql.Col
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Field_args(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Field",
@@ -9258,7 +9078,6 @@ func (ec *executionContext) ___Field_type(ctx context.Context, field graphql.Col
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Field_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Field",
@@ -9291,7 +9110,6 @@ func (ec *executionContext) ___Field_isDeprecated(ctx context.Context, field gra
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Field_isDeprecated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Field", field, true, false, "Boolean")
 }
@@ -9315,7 +9133,6 @@ func (ec *executionContext) ___Field_deprecationReason(ctx context.Context, fiel
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Field_deprecationReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Field", field, true, false, "String")
 }
@@ -9339,7 +9156,6 @@ func (ec *executionContext) ___InputValue_name(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___InputValue_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__InputValue", field, false, false, "String")
 }
@@ -9363,7 +9179,6 @@ func (ec *executionContext) ___InputValue_description(ctx context.Context, field
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___InputValue_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__InputValue", field, true, false, "String")
 }
@@ -9387,7 +9202,6 @@ func (ec *executionContext) ___InputValue_type(ctx context.Context, field graphq
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___InputValue_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__InputValue",
@@ -9420,7 +9234,6 @@ func (ec *executionContext) ___InputValue_defaultValue(ctx context.Context, fiel
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___InputValue_defaultValue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__InputValue", field, false, false, "String")
 }
@@ -9444,7 +9257,6 @@ func (ec *executionContext) ___InputValue_isDeprecated(ctx context.Context, fiel
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___InputValue_isDeprecated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__InputValue", field, true, false, "Boolean")
 }
@@ -9468,7 +9280,6 @@ func (ec *executionContext) ___InputValue_deprecationReason(ctx context.Context,
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___InputValue_deprecationReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__InputValue", field, true, false, "String")
 }
@@ -9492,7 +9303,6 @@ func (ec *executionContext) ___Schema_description(ctx context.Context, field gra
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Schema_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Schema", field, true, false, "String")
 }
@@ -9516,7 +9326,6 @@ func (ec *executionContext) ___Schema_types(ctx context.Context, field graphql.C
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Schema_types(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Schema",
@@ -9549,7 +9358,6 @@ func (ec *executionContext) ___Schema_queryType(ctx context.Context, field graph
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Schema_queryType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Schema",
@@ -9582,7 +9390,6 @@ func (ec *executionContext) ___Schema_mutationType(ctx context.Context, field gr
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Schema_mutationType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Schema",
@@ -9615,7 +9422,6 @@ func (ec *executionContext) ___Schema_subscriptionType(ctx context.Context, fiel
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Schema_subscriptionType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Schema",
@@ -9648,7 +9454,6 @@ func (ec *executionContext) ___Schema_directives(ctx context.Context, field grap
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Schema_directives(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Schema",
@@ -9681,7 +9486,6 @@ func (ec *executionContext) ___Type_kind(ctx context.Context, field graphql.Coll
 		true,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Type", field, true, false, "__TypeKind")
 }
@@ -9705,7 +9509,6 @@ func (ec *executionContext) ___Type_name(ctx context.Context, field graphql.Coll
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Type", field, true, false, "String")
 }
@@ -9729,7 +9532,6 @@ func (ec *executionContext) ___Type_description(ctx context.Context, field graph
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Type", field, true, false, "String")
 }
@@ -9753,7 +9555,6 @@ func (ec *executionContext) ___Type_specifiedByURL(ctx context.Context, field gr
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_specifiedByURL(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Type", field, true, false, "String")
 }
@@ -9778,7 +9579,6 @@ func (ec *executionContext) ___Type_fields(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_fields(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Type",
@@ -9822,7 +9622,6 @@ func (ec *executionContext) ___Type_interfaces(ctx context.Context, field graphq
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_interfaces(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Type",
@@ -9855,7 +9654,6 @@ func (ec *executionContext) ___Type_possibleTypes(ctx context.Context, field gra
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_possibleTypes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Type",
@@ -9889,7 +9687,6 @@ func (ec *executionContext) ___Type_enumValues(ctx context.Context, field graphq
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_enumValues(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Type",
@@ -9934,7 +9731,6 @@ func (ec *executionContext) ___Type_inputFields(ctx context.Context, field graph
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_inputFields(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Type",
@@ -9978,7 +9774,6 @@ func (ec *executionContext) ___Type_ofType(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_ofType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "__Type",
@@ -10011,7 +9806,6 @@ func (ec *executionContext) ___Type_isOneOf(ctx context.Context, field graphql.C
 		false,
 	)
 }
-
 func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("__Type", field, true, false, "Boolean")
 }
@@ -14187,7 +13981,7 @@ func (ec *executionContext) unmarshalODutyMemberRole2ᚖgithubᚗcomᚋvishenosi
 	if v == nil {
 		return nil, nil
 	}
-	res := new(DutyMemberRole)
+	var res = new(DutyMemberRole)
 	err := res.UnmarshalGQL(v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }

@@ -49,7 +49,7 @@ func TestRequire(t *testing.T) {
 			name: "viewer denied telegram",
 			ctx: rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 				Subject: "u",
-				Roles:   rbac.Roles{rbac.RoleViewer},
+				Roles:   rbac.Roles{rbac.RoleServicesViewer},
 			}),
 			permission: rbac.PermissionTelegramSettings,
 			wantStatus: http.StatusForbidden,
@@ -175,7 +175,7 @@ func TestRequireAfterAuth_401Vs403(t *testing.T) {
 			name: "valid token without permission is 403",
 			verifier: &stubVerifier{claims: &rbac.OIDCClaims{
 				Subject: "u",
-				Roles:   rbac.Roles{rbac.RoleViewer},
+				Roles:   rbac.Roles{rbac.RoleServicesViewer},
 			}},
 			header:     "Bearer good",
 			wantStatus: http.StatusForbidden,

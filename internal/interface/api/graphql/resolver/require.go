@@ -17,6 +17,8 @@ var knownPermissions = map[rbac.PermissionID]*rbac.Permission{
 	rbac.PermissionServicesEdit.ID():     rbac.PermissionServicesEdit,
 	rbac.PermissionWikiView.ID():         rbac.PermissionWikiView,
 	rbac.PermissionWikiEdit.ID():         rbac.PermissionWikiEdit,
+	rbac.PermissionDutyView.ID():         rbac.PermissionDutyView,
+	rbac.PermissionDutyEdit.ID():         rbac.PermissionDutyEdit,
 	rbac.PermissionTelegramSettings.ID(): rbac.PermissionTelegramSettings,
 }
 
