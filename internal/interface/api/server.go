@@ -170,13 +170,10 @@ func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.Telegr
 
 			if brandingUC != nil {
 				brandingHandler := rest.NewBrandingHandler(brandingUC)
-				r.With(
-					svc_middleware.RequireAuth,
-					svc_middleware.RequirePermissions(rbac.PermissionBrandingSettings),
-				).Method(http.MethodPut, "/branding", brandingHandler.Update())
 				r.Route("/branding", func(r chi.Router) {
 					r.Use(svc_middleware.RequireAuth)
 					r.Use(svc_middleware.RequirePermissions(rbac.PermissionBrandingSettings))
+					r.Method(http.MethodPost, "/", brandingHandler.Update())
 					r.Method(http.MethodPut, "/logo", brandingHandler.UploadLogo())
 					r.Method(http.MethodDelete, "/logo", brandingHandler.ClearLogo())
 					r.Method(http.MethodPut, "/favicon", brandingHandler.UploadFavicon())

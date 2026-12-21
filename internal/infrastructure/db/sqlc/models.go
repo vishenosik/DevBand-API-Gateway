@@ -6,6 +6,7 @@ package db
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -342,17 +343,6 @@ type Host struct {
 	DeletedAt pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
 }
 
-type InstanceBranding struct {
-	ID                 bool               `db:"id" json:"id"`
-	ServiceName        string             `db:"service_name" json:"service_name"`
-	LogoContentType    pgtype.Text        `db:"logo_content_type" json:"logo_content_type"`
-	LogoBytes          []byte             `db:"logo_bytes" json:"logo_bytes"`
-	FaviconContentType pgtype.Text        `db:"favicon_content_type" json:"favicon_content_type"`
-	FaviconBytes       []byte             `db:"favicon_bytes" json:"favicon_bytes"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
 type PushSubscription struct {
 	ID        uuid.UUID          `db:"id" json:"id"`
 	Endpoint  string             `db:"endpoint" json:"endpoint"`
@@ -398,6 +388,13 @@ type ServiceState struct {
 	ActiveEndpointID    pgtype.UUID        `db:"active_endpoint_id" json:"active_endpoint_id"`
 	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type Setting struct {
+	ID        string             `db:"id" json:"id"`
+	Data      json.RawMessage    `db:"data" json:"data"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type TelegramChat struct {

@@ -1,6 +1,8 @@
 package entities
 
 import (
+	"encoding/json"
+	"fmt"
 	"mime"
 	"strings"
 	"time"
@@ -196,6 +198,68 @@ func NormalizeBrandingContentType(raw string) string {
 		return mediaType
 	}
 	return contentType
+}
+
+type brandingSettingsDocument struct {
+	ServiceName string                 `json:"service_name"`
+	Logo        *brandingAssetDocument `json:"logo,omitempty"`
+	Favicon     *brandingAssetDocument `json:"favicon,omitempty"`
+}
+
+type brandingAssetDocument struct {
+	ContentType string `json:"content_type"`
+	Data        []byte `json:"data"`
+}
+
+func (b *InstanceBranding) MarshalSettings() (json.RawMessage, error) {
+	if b == nil {
+		return json.Marshal(brandingSettingsDocument{ServiceName: DefaultServiceName})
+	}
+	payload, err := json.Marshal(brandingSettingsDocument{
+		ServiceName: b.serviceName,
+		Logo:        assetDocument(b.logo),
+		Favicon:     assetDocument(b.favicon),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal branding settings: %w", err)
+	}
+	return payload, nil
+}
+
+func UnmarshalInstanceBranding(settings json.RawMessage, updatedAt time.Time) (*InstanceBranding, error) {
+	if len(settings) == 0 {
+		return NewInstanceBranding(InstanceBrandingVariants{UpdatedAt: updatedAt}), nil
+	}
+	var doc brandingSettingsDocument
+	if err := json.Unmarshal(settings, &doc); err != nil {
+		return nil, fmt.Errorf("unmarshal branding settings: %w", err)
+	}
+	return NewInstanceBranding(InstanceBrandingVariants{
+		ServiceName: doc.ServiceName,
+		Logo:        assetFromDocument(doc.Logo),
+		Favicon:     assetFromDocument(doc.Favicon),
+		UpdatedAt:   updatedAt,
+	}), nil
+}
+
+func assetDocument(asset *BrandingAsset) *brandingAssetDocument {
+	if asset.Empty() {
+		return nil
+	}
+	return &brandingAssetDocument{
+		ContentType: asset.ContentType,
+		Data:        cloneBytes(asset.Data),
+	}
+}
+
+func assetFromDocument(doc *brandingAssetDocument) *BrandingAsset {
+	if doc == nil || len(doc.Data) == 0 {
+		return nil
+	}
+	return &BrandingAsset{
+		ContentType: doc.ContentType,
+		Data:        cloneBytes(doc.Data),
+	}
 }
 
 func cloneBytes(in []byte) []byte {

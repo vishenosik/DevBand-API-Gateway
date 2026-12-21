@@ -15,11 +15,11 @@ import (
 )
 
 type useCase struct {
-	repo repositories.BrandingRepository
+	settings repositories.SettingsRepository
 }
 
-func New(repo repositories.BrandingRepository) interfaces.BrandingUseCase {
-	return &useCase{repo: repo}
+func New(settings repositories.SettingsRepository) interfaces.BrandingUseCase {
+	return &useCase{settings: settings}
 }
 
 func (uc *useCase) Get(ctx context.Context) (*common.BrandingResult, error) {
@@ -109,17 +109,17 @@ func (uc *useCase) ClearAsset(ctx context.Context, kind entities.BrandingAssetKi
 }
 
 func (uc *useCase) load(ctx context.Context) (*entities.InstanceBranding, error) {
-	branding, err := uc.repo.Get(ctx)
+	setting, err := uc.settings.Get(ctx, entities.SettingIDBranding)
 	if err != nil {
 		if errors.Is(err, xerrors.ErrNotFound) {
 			return entities.DefaultInstanceBranding(), nil
 		}
 		return nil, err
 	}
-	if branding == nil {
+	if setting == nil {
 		return entities.DefaultInstanceBranding(), nil
 	}
-	return branding, nil
+	return entities.UnmarshalInstanceBranding(setting.Data, setting.UpdatedAt)
 }
 
 func (uc *useCase) save(ctx context.Context, branding *entities.InstanceBranding) (*common.BrandingResult, error) {
@@ -127,9 +127,17 @@ func (uc *useCase) save(ctx context.Context, branding *entities.InstanceBranding
 	if err != nil {
 		return nil, err
 	}
-	saved, err := uc.repo.Save(ctx, validated)
+	payload, err := validated.Value.MarshalSettings()
+	if err != nil {
+		return nil, err
+	}
+	setting, err := uc.settings.Upsert(ctx, entities.SettingIDBranding, payload)
 	if err != nil {
 		return nil, fmt.Errorf("save branding: %w", err)
+	}
+	saved, err := entities.UnmarshalInstanceBranding(setting.Data, setting.UpdatedAt)
+	if err != nil {
+		return nil, err
 	}
 	return common.BrandingFromEntity(saved), nil
 }

@@ -3,8 +3,10 @@ package branding
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -13,52 +15,57 @@ import (
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
 )
 
-type stubBrandingRepo struct {
+type stubSettingsRepo struct {
 	mu        sync.Mutex
-	branding  *entities.InstanceBranding
+	rows      map[string]*entities.Setting
 	getErr    error
 	saveErr   error
 	saveCount int
 }
 
-func (s *stubBrandingRepo) Get(context.Context) (*entities.InstanceBranding, error) {
+func (s *stubSettingsRepo) Get(_ context.Context, id string) (*entities.Setting, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.getErr != nil {
 		return nil, s.getErr
 	}
-	if s.branding == nil {
+	row, ok := s.rows[id]
+	if !ok {
 		return nil, xerrors.ErrNotFound
 	}
-	return entities.NewInstanceBranding(entities.InstanceBrandingVariants{
-		ServiceName: s.branding.ServiceName(),
-		Logo:        s.branding.Logo(),
-		Favicon:     s.branding.Favicon(),
-		UpdatedAt:   s.branding.UpdatedAt(),
-	}), nil
+	return &entities.Setting{
+		ID:        row.ID,
+		Data:      append(json.RawMessage(nil), row.Data...),
+		CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt,
+	}, nil
 }
 
-func (s *stubBrandingRepo) Save(_ context.Context, branding entities.ValidatedInstanceBranding) (*entities.InstanceBranding, error) {
+func (s *stubSettingsRepo) Upsert(_ context.Context, id string, settings json.RawMessage) (*entities.Setting, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.saveErr != nil {
 		return nil, s.saveErr
 	}
+	if s.rows == nil {
+		s.rows = make(map[string]*entities.Setting)
+	}
 	s.saveCount++
-	value := branding.Value
-	s.branding = entities.NewInstanceBranding(entities.InstanceBrandingVariants{
-		ServiceName: value.ServiceName(),
-		Logo:        value.Logo(),
-		Favicon:     value.Favicon(),
-		UpdatedAt:   value.UpdatedAt(),
-	})
-	return s.branding, nil
+	now := time.Now().UTC()
+	row := &entities.Setting{
+		ID:        id,
+		Data:      append(json.RawMessage(nil), settings...),
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	s.rows[id] = row
+	return row, nil
 }
 
 func TestGet_DefaultsWhenMissing(t *testing.T) {
 	t.Parallel()
 
-	uc := New(&stubBrandingRepo{})
+	uc := New(&stubSettingsRepo{})
 	result, err := uc.Get(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, entities.DefaultServiceName, result.ServiceName)
@@ -69,7 +76,7 @@ func TestGet_DefaultsWhenMissing(t *testing.T) {
 func TestUpdateName_PersistsCustomName(t *testing.T) {
 	t.Parallel()
 
-	repo := &stubBrandingRepo{}
+	repo := &stubSettingsRepo{}
 	uc := New(repo)
 
 	result, err := uc.UpdateName(context.Background(), &command.UpdateBrandingNameCommand{
@@ -78,12 +85,13 @@ func TestUpdateName_PersistsCustomName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Acme Ops", result.ServiceName)
 	require.Equal(t, 1, repo.saveCount)
+	require.Contains(t, repo.rows, entities.SettingIDBranding)
 }
 
 func TestSetAsset_RejectsNonImage(t *testing.T) {
 	t.Parallel()
 
-	uc := New(&stubBrandingRepo{})
+	uc := New(&stubSettingsRepo{})
 	_, err := uc.SetAsset(context.Background(), &command.SetBrandingAssetCommand{
 		Kind:        entities.BrandingAssetLogo,
 		Filename:    "notes.pdf",
@@ -98,7 +106,7 @@ func TestSetAsset_RejectsNonImage(t *testing.T) {
 func TestSetAndClearLogo(t *testing.T) {
 	t.Parallel()
 
-	uc := New(&stubBrandingRepo{})
+	uc := New(&stubSettingsRepo{})
 	png := []byte{0x89, 0x50, 0x4e, 0x47}
 
 	saved, err := uc.SetAsset(context.Background(), &command.SetBrandingAssetCommand{
@@ -128,7 +136,7 @@ func TestSetAndClearLogo(t *testing.T) {
 func TestSetAsset_TooLarge(t *testing.T) {
 	t.Parallel()
 
-	uc := New(&stubBrandingRepo{})
+	uc := New(&stubSettingsRepo{})
 	body := bytes.Repeat([]byte{1}, entities.MaxBrandingAssetBytes+1)
 	_, err := uc.SetAsset(context.Background(), &command.SetBrandingAssetCommand{
 		Kind:        entities.BrandingAssetFavicon,

@@ -65,7 +65,7 @@ type diContainer struct {
 	dutyHolidayRepo      repositories.DutyHolidayRepository
 	wikiSectionRepo      repositories.WikiSectionRepository
 	wikiDocumentRepo     repositories.WikiDocumentRepository
-	brandingRepo         repositories.BrandingRepository
+	settingsRepo         repositories.SettingsRepository
 	imagesStore          repositories.ObjectStore
 	filesStore           repositories.ObjectStore
 	objectStoresReady    bool
@@ -412,16 +412,16 @@ func (d *diContainer) MediaUseCase() interfaces.MediaUseCase {
 	return d.mediaUseCase
 }
 
-func (d *diContainer) BrandingRepo() repositories.BrandingRepository {
-	if d.brandingRepo == nil {
-		d.brandingRepo = postgres.NewBrandingRepository(d.Queries())
+func (d *diContainer) SettingsRepo() repositories.SettingsRepository {
+	if d.settingsRepo == nil {
+		d.settingsRepo = postgres.NewSettingsRepository(d.Queries())
 	}
-	return d.brandingRepo
+	return d.settingsRepo
 }
 
 func (d *diContainer) BrandingUseCase() interfaces.BrandingUseCase {
 	if d.brandingUseCase == nil {
-		d.brandingUseCase = brandinguc.New(d.BrandingRepo())
+		d.brandingUseCase = brandinguc.New(d.SettingsRepo())
 	}
 	return d.brandingUseCase
 }
