@@ -1,4 +1,5 @@
-// Package oidc validates Keycloak OIDC JWTs via discovery and JWKS.
+// Package oidc validates OIDC JWTs via discovery and JWKS.
+// Identity-provider modules (see oidc/keycloak) supply claim-to-role mapping.
 package oidc
 
 import (
@@ -16,10 +17,15 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 )
 
+// RoleMapper extracts domain roles from a verified access-token payload.
+// Providers map different claim paths; the generic verifier only checks the signature,
+// audience/azp, and subject.
+type RoleMapper func(payload json.RawMessage, clientID string) []*rbac.Role
+
 type Config struct {
-	// IssuerURL is the full realm issuer, e.g. http://localhost:8155/realms/devband.
+	// IssuerURL is the full OIDC issuer, e.g. http://localhost:8155/realms/devband.
 	IssuerURL string
-	// ClientID is the expected audience / authorized party (Keycloak public client).
+	// ClientID is the expected audience / authorized party (public SPA client).
 	ClientID string
 	// InsecureSkipVerify is whether to skip certificate verification.
 	InsecureSkipVerify bool
@@ -28,11 +34,13 @@ type Config struct {
 type verifier struct {
 	clientID string
 	inner    *gooidc.IDTokenVerifier
+	mapRoles RoleMapper
 }
 
-// NewVerifier discovers the provider JWKS and returns a JWT verifier.
+// New discovers the provider JWKS and returns a JWT verifier.
 // ctx is used only for the initial discovery request.
-func NewVerifier(ctx context.Context, cfg Config) (repositories.TokenVerifier, error) {
+// mapRoles is optional; when nil, verified tokens have no roles.
+func New(ctx context.Context, cfg Config, mapRoles RoleMapper) (repositories.TokenVerifier, error) {
 	issuer := strings.TrimRight(strings.TrimSpace(cfg.IssuerURL), "/")
 	clientID := strings.TrimSpace(cfg.ClientID)
 	if issuer == "" {
@@ -54,14 +62,14 @@ func NewVerifier(ctx context.Context, cfg Config) (repositories.TokenVerifier, e
 		return nil, fmt.Errorf("oidc: discover provider %q: %w", issuer, err)
 	}
 
-	// SkipClientIDCheck: Keycloak access tokens often use aud=["account"] and azp=client_id.
+	// SkipClientIDCheck: access tokens often use aud=["account"] and azp=client_id.
 	// We enforce client binding ourselves via aud or azp (see verifyAudience).
 	inner := provider.Verifier(&gooidc.Config{
 		ClientID:          clientID,
 		SkipClientIDCheck: true,
 	})
 
-	return &verifier{clientID: clientID, inner: inner}, nil
+	return &verifier{clientID: clientID, inner: inner, mapRoles: mapRoles}, nil
 }
 
 func (v *verifier) Verify(ctx context.Context, rawToken string) (*rbac.OIDCClaims, error) {
@@ -75,8 +83,13 @@ func (v *verifier) Verify(ctx context.Context, rawToken string) (*rbac.OIDCClaim
 		return nil, fmt.Errorf("oidc: verify token: %w", err)
 	}
 
+	var raw json.RawMessage
+	if err := token.Claims(&raw); err != nil {
+		return nil, fmt.Errorf("oidc: decode claims: %w", err)
+	}
+
 	var payload tokenPayload
-	if err := token.Claims(&payload); err != nil {
+	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, fmt.Errorf("oidc: decode claims: %w", err)
 	}
 	if err := verifyAudience(v.clientID, payload.Aud, payload.Azp); err != nil {
@@ -87,59 +100,21 @@ func (v *verifier) Verify(ctx context.Context, rawToken string) (*rbac.OIDCClaim
 	if subject == "" {
 		return nil, fmt.Errorf("oidc: missing subject claim")
 	}
+
+	var roles []*rbac.Role
+	if v.mapRoles != nil {
+		roles = v.mapRoles(raw, v.clientID)
+	}
 	return &rbac.OIDCClaims{
 		Subject: subject,
-		Roles:   mapRoles(payload.ResourceAccess, v.clientID, rolesMapper),
+		Roles:   roles,
 	}, nil
 }
 
-// Client-role identifiers.
-const (
-	RoleViewer     = "viewer"
-	RoleEditor     = "editor"
-	RoleAdmin      = "admin"
-	RoleWikiViewer = "wiki-viewer"
-	RoleWikiEditor = "wiki-editor"
-)
-
-var rolesMapper = map[string]*rbac.Role{
-	RoleViewer:     rbac.RoleViewer,
-	RoleEditor:     rbac.RoleEditor,
-	RoleAdmin:      rbac.RoleAdmin,
-	RoleWikiViewer: rbac.RoleWikiViewer,
-	RoleWikiEditor: rbac.RoleWikiEditor,
-}
-
 // tokenPayload is the access-token JSON used after signature verification.
-// Only resource_access.<client_id>.roles is read; realm_access, other clients, and groups are ignored.
 type tokenPayload struct {
-	Azp            string                  `json:"azp"`
-	Aud            audience                `json:"aud"`
-	ResourceAccess map[string]clientAccess `json:"resource_access"`
-}
-
-type clientAccess struct {
-	Roles []string `json:"roles"`
-}
-
-func mapRoles(
-	resourceAccess map[string]clientAccess,
-	clientID string,
-	mapper map[string]*rbac.Role,
-) []*rbac.Role {
-	if len(resourceAccess) == 0 {
-		return nil
-	}
-	raw := resourceAccess[clientID].Roles
-	roles := make([]*rbac.Role, 0, len(raw))
-	for _, name := range raw {
-		role, ok := mapper[name]
-		if !ok || role == nil {
-			continue
-		}
-		roles = append(roles, role)
-	}
-	return roles
+	Azp string   `json:"azp"`
+	Aud audience `json:"aud"`
 }
 
 func verifyAudience(clientID string, aud audience, azp string) error {
