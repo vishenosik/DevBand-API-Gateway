@@ -16,11 +16,13 @@ var (
 		PermissionWikiView,
 	})
 	PermissionTelegramSettings = NewPermission("telegram.settings", nil)
+	PermissionBrandingSettings = NewPermission("branding.settings", nil)
 
 	PermissionAll = NewPermission("all", Permissions{
 		PermissionServicesEdit,
 		PermissionWikiEdit,
 		PermissionTelegramSettings,
+		PermissionBrandingSettings,
 	})
 )
 

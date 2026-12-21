@@ -60,6 +60,7 @@ type Querier interface {
 	GetGroupByName(ctx context.Context, name string) (ServiceGroup, error)
 	GetHostById(ctx context.Context, id uuid.UUID) (GetHostByIdRow, error)
 	GetHostsByServiceId(ctx context.Context, serviceID uuid.UUID) ([]Host, error)
+	GetInstanceBranding(ctx context.Context) (InstanceBranding, error)
 	GetLatestCheckResultsByServiceId(ctx context.Context, arg GetLatestCheckResultsByServiceIdParams) ([]CheckResult, error)
 	GetPushSubscriptionByEndpoint(ctx context.Context, endpoint string) (PushSubscription, error)
 	GetServiceById(ctx context.Context, id uuid.UUID) (Service, error)
@@ -92,6 +93,7 @@ type Querier interface {
 	UpsertAlertState(ctx context.Context, arg UpsertAlertStateParams) (AlertState, error)
 	UpsertDutyEntry(ctx context.Context, arg UpsertDutyEntryParams) (DutyEntry, error)
 	UpsertDutyHoliday(ctx context.Context, arg UpsertDutyHolidayParams) (DutyHoliday, error)
+	UpsertInstanceBranding(ctx context.Context, arg UpsertInstanceBrandingParams) (InstanceBranding, error)
 	UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (PushSubscription, error)
 	UpsertServiceState(ctx context.Context, arg UpsertServiceStateParams) error
 	UpsertTelegramChat(ctx context.Context, arg UpsertTelegramChatParams) (TelegramChat, error)

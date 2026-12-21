@@ -201,3 +201,21 @@ other = "Media key is invalid"
 
 ["media.kind_invalid"]
 other = "Media kind must be images or files"
+
+["branding.service_name_required"]
+other = "Service name is required"
+
+["branding.service_name_too_long"]
+other = "Service name must be 80 characters or fewer"
+
+["branding.asset_required"]
+other = "A branding image is required"
+
+["branding.asset_too_large"]
+other = "Branding image is larger than 1 MB"
+
+["branding.asset_type_invalid"]
+other = "Branding image must be PNG, JPEG, GIF, WebP, SVG, or ICO"
+
+["branding.asset_kind_invalid"]
+other = "Branding asset must be logo or favicon"

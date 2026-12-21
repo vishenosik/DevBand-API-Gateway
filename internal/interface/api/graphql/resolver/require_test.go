@@ -19,6 +19,7 @@ func TestRequireDirective(t *testing.T) {
 	wikiView := string(rbac.PermissionWikiView.ID())
 	wikiEdit := string(rbac.PermissionWikiEdit.ID())
 	telegram := string(rbac.PermissionTelegramSettings.ID())
+	branding := string(rbac.PermissionBrandingSettings.ID())
 
 	nextOK := func(called *bool) func(context.Context) (any, error) {
 		return func(context.Context) (any, error) {
@@ -135,5 +136,31 @@ func TestRequireDirective(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "ok", res)
 		require.True(t, called)
+	})
+
+	t.Run("admin include tree grants branding settings", func(t *testing.T) {
+		t.Parallel()
+		called := false
+		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
+			Subject: "u",
+			Roles:   rbac.Roles{rbac.RoleAdmin},
+		})
+		res, err := Require(ctx, nil, nextOK(&called), branding)
+		require.NoError(t, err)
+		require.Equal(t, "ok", res)
+		require.True(t, called)
+	})
+
+	t.Run("editor denied branding settings", func(t *testing.T) {
+		t.Parallel()
+		called := false
+		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
+			Subject: "u",
+			Roles:   rbac.Roles{rbac.RoleEditor},
+		})
+		res, err := Require(ctx, nil, nextOK(&called), branding)
+		require.Nil(t, res)
+		require.ErrorIs(t, err, xerrors.ErrPermission)
+		require.False(t, called)
 	})
 }

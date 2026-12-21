@@ -11,6 +11,7 @@ import (
 
 	"github.com/vishenosik/devband-api-gateway/internal/app/interfaces"
 	alertinguc "github.com/vishenosik/devband-api-gateway/internal/app/services/alerting"
+	brandinguc "github.com/vishenosik/devband-api-gateway/internal/app/services/branding"
 	cleanupuc "github.com/vishenosik/devband-api-gateway/internal/app/services/cleanup"
 	dashboarduc "github.com/vishenosik/devband-api-gateway/internal/app/services/dashboard"
 	dutyuc "github.com/vishenosik/devband-api-gateway/internal/app/services/duty"
@@ -64,6 +65,7 @@ type diContainer struct {
 	dutyHolidayRepo      repositories.DutyHolidayRepository
 	wikiSectionRepo      repositories.WikiSectionRepository
 	wikiDocumentRepo     repositories.WikiDocumentRepository
+	brandingRepo         repositories.BrandingRepository
 	imagesStore          repositories.ObjectStore
 	filesStore           repositories.ObjectStore
 	objectStoresReady    bool
@@ -88,6 +90,7 @@ type diContainer struct {
 	dutyUseCase       interfaces.DutyUseCase
 	wikiUseCase       interfaces.WikiUseCase
 	mediaUseCase      interfaces.MediaUseCase
+	brandingUseCase   interfaces.BrandingUseCase
 	poller            interfaces.Poller
 	cleanup           interfaces.Cleanup
 }
@@ -407,6 +410,20 @@ func (d *diContainer) MediaUseCase() interfaces.MediaUseCase {
 		d.mediaUseCase = mediauc.New(d.imagesStore, d.filesStore)
 	}
 	return d.mediaUseCase
+}
+
+func (d *diContainer) BrandingRepo() repositories.BrandingRepository {
+	if d.brandingRepo == nil {
+		d.brandingRepo = postgres.NewBrandingRepository(d.Queries())
+	}
+	return d.brandingRepo
+}
+
+func (d *diContainer) BrandingUseCase() interfaces.BrandingUseCase {
+	if d.brandingUseCase == nil {
+		d.brandingUseCase = brandinguc.New(d.BrandingRepo())
+	}
+	return d.brandingUseCase
 }
 
 func (d *diContainer) WikiUseCase() interfaces.WikiUseCase {

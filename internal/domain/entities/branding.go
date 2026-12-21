@@ -1,0 +1,208 @@
+package entities
+
+import (
+	"mime"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/hashicorp/go-multierror"
+
+	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+)
+
+const (
+	DefaultServiceName     = "DevBand"
+	MaxServiceNameLen      = 80
+	MaxBrandingAssetBytes  = 1 << 20
+	BrandingLogoURLPath    = "/api/service/branding/logo"
+	BrandingFaviconURLPath = "/api/service/branding/favicon"
+)
+
+type BrandingAssetKind string
+
+const (
+	BrandingAssetLogo    BrandingAssetKind = "logo"
+	BrandingAssetFavicon BrandingAssetKind = "favicon"
+)
+
+type BrandingAsset struct {
+	ContentType string
+	Data        []byte
+}
+
+func (a *BrandingAsset) Clone() *BrandingAsset {
+	if a == nil {
+		return nil
+	}
+	return &BrandingAsset{
+		ContentType: a.ContentType,
+		Data:        cloneBytes(a.Data),
+	}
+}
+
+func (a *BrandingAsset) Empty() bool {
+	return a == nil || len(a.Data) == 0
+}
+
+type InstanceBranding struct {
+	serviceName string
+	logo        *BrandingAsset
+	favicon     *BrandingAsset
+	updatedAt   time.Time
+}
+
+type InstanceBrandingVariants struct {
+	ServiceName string
+	Logo        *BrandingAsset
+	Favicon     *BrandingAsset
+	UpdatedAt   time.Time
+}
+
+func NewInstanceBranding(variants InstanceBrandingVariants) *InstanceBranding {
+	name := strings.TrimSpace(variants.ServiceName)
+	if name == "" {
+		name = DefaultServiceName
+	}
+	updatedAt := variants.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	return &InstanceBranding{
+		serviceName: name,
+		logo:        variants.Logo.Clone(),
+		favicon:     variants.Favicon.Clone(),
+		updatedAt:   updatedAt.UTC(),
+	}
+}
+
+func DefaultInstanceBranding() *InstanceBranding {
+	return NewInstanceBranding(InstanceBrandingVariants{
+		ServiceName: DefaultServiceName,
+	})
+}
+
+func (b *InstanceBranding) ServiceName() string { return b.serviceName }
+
+func (b *InstanceBranding) Logo() *BrandingAsset { return b.logo.Clone() }
+
+func (b *InstanceBranding) Favicon() *BrandingAsset { return b.favicon.Clone() }
+
+func (b *InstanceBranding) UpdatedAt() time.Time { return b.updatedAt }
+
+func (b *InstanceBranding) Asset(kind BrandingAssetKind) *BrandingAsset {
+	switch kind {
+	case BrandingAssetLogo:
+		return b.Logo()
+	case BrandingAssetFavicon:
+		return b.Favicon()
+	default:
+		return nil
+	}
+}
+
+func (b *InstanceBranding) SetServiceName(name string) {
+	b.serviceName = strings.TrimSpace(name)
+	if b.serviceName == "" {
+		b.serviceName = DefaultServiceName
+	}
+	b.updatedAt = time.Now().UTC()
+}
+
+func (b *InstanceBranding) SetAsset(kind BrandingAssetKind, asset *BrandingAsset) error {
+	switch kind {
+	case BrandingAssetLogo:
+		b.logo = asset.Clone()
+	case BrandingAssetFavicon:
+		b.favicon = asset.Clone()
+	default:
+		return xerrors.BrandingAssetKindInvalidError()
+	}
+	b.updatedAt = time.Now().UTC()
+	return nil
+}
+
+func (b *InstanceBranding) ClearAsset(kind BrandingAssetKind) error {
+	return b.SetAsset(kind, nil)
+}
+
+type ValidatedInstanceBranding = *Validated[*InstanceBranding]
+
+func (b InstanceBranding) validate() error {
+	var err *multierror.Error
+
+	name := strings.TrimSpace(b.serviceName)
+	if name == "" {
+		err = multierror.Append(err, xerrors.BrandingServiceNameRequiredError())
+	}
+	if utf8.RuneCountInString(name) > MaxServiceNameLen {
+		err = multierror.Append(err, xerrors.BrandingServiceNameTooLongError())
+	}
+
+	if assetErr := validateBrandingAsset(b.logo); assetErr != nil {
+		err = multierror.Append(err, assetErr)
+	}
+	if assetErr := validateBrandingAsset(b.favicon); assetErr != nil {
+		err = multierror.Append(err, assetErr)
+	}
+
+	return err.ErrorOrNil()
+}
+
+func validateBrandingAsset(asset *BrandingAsset) error {
+	if asset == nil {
+		return nil
+	}
+	if len(asset.Data) == 0 {
+		return xerrors.BrandingAssetRequiredError()
+	}
+	if int64(len(asset.Data)) > MaxBrandingAssetBytes {
+		return xerrors.BrandingAssetTooLargeError()
+	}
+	if !isAllowedBrandingContentType(asset.ContentType) {
+		return xerrors.BrandingAssetTypeInvalidError()
+	}
+	return nil
+}
+
+func isAllowedBrandingContentType(raw string) bool {
+	contentType := strings.TrimSpace(raw)
+	if contentType == "" {
+		return false
+	}
+	if mediaType, _, err := mime.ParseMediaType(contentType); err == nil {
+		contentType = mediaType
+	}
+	switch strings.ToLower(contentType) {
+	case "image/png",
+		"image/jpeg",
+		"image/gif",
+		"image/webp",
+		"image/svg+xml",
+		"image/x-icon",
+		"image/vnd.microsoft.icon":
+		return true
+	default:
+		return false
+	}
+}
+
+func NormalizeBrandingContentType(raw string) string {
+	contentType := strings.TrimSpace(raw)
+	if contentType == "" {
+		return ""
+	}
+	if mediaType, _, err := mime.ParseMediaType(contentType); err == nil {
+		return mediaType
+	}
+	return contentType
+}
+
+func cloneBytes(in []byte) []byte {
+	if in == nil {
+		return nil
+	}
+	out := make([]byte, len(in))
+	copy(out, in)
+	return out
+}
