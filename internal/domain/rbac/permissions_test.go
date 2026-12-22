@@ -154,6 +154,7 @@ func TestPermissionAllIncludesTelegramSettings(t *testing.T) {
 
 	holder := Permissions{PermissionAll}
 	require.True(t, holder.HasPermission(PermissionTelegramSettings))
+	require.True(t, holder.HasPermission(PermissionBrandingSettings))
 	require.True(t, holder.HasPermission(PermissionServicesEdit))
 	require.True(t, holder.HasPermission(PermissionWikiEdit))
 	require.True(t, holder.HasPermission(PermissionDutyEdit))
@@ -162,7 +163,11 @@ func TestPermissionAllIncludesTelegramSettings(t *testing.T) {
 	list := holder.List()
 	require.Contains(t, list, string(PermissionTelegramSettings.ID()))
 	require.Contains(t, list, string(PermissionDutyView.ID()))
+	require.Contains(t, list, string(PermissionBrandingSettings.ID()))
 	require.True(t, RoleAdmin.HasPermissions(Permissions{PermissionTelegramSettings}))
+	require.True(t, RoleAdmin.HasPermissions(Permissions{PermissionBrandingSettings}))
+	require.False(t, RoleEditor.HasPermissions(Permissions{PermissionBrandingSettings}))
+	require.False(t, RoleViewer.HasPermissions(Permissions{PermissionBrandingSettings}))
 }
 
 func TestServicesRolesIncludeDuty(t *testing.T) {

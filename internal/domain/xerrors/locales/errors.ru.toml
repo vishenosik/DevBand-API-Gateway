@@ -201,3 +201,21 @@ other = "Ключ файла некорректен"
 
 ["media.kind_invalid"]
 other = "Тип медиа должен быть images или files"
+
+["branding.service_name_required"]
+other = "Название сервиса обязательно"
+
+["branding.service_name_too_long"]
+other = "Название сервиса должно быть не длиннее 80 символов"
+
+["branding.asset_required"]
+other = "Изображение брендинга обязательно"
+
+["branding.asset_too_large"]
+other = "Изображение брендинга больше 1 МБ"
+
+["branding.asset_type_invalid"]
+other = "Изображение брендинга должно быть PNG, JPEG, GIF, WebP, SVG или ICO"
+
+["branding.asset_kind_invalid"]
+other = "Ресурс брендинга должен быть логотипом или favicon"

@@ -259,8 +259,8 @@ docs/specs/                # Architecture and feature specs
 
 GitHub Actions (CI and GHCR publish only; no remote deploy):
 
-- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — lint and unit tests via Task
-- [`.github/workflows/image.yml`](.github/workflows/image.yml) — publish `ghcr.io/${{ github.repository }}` (`latest` on `main`, `dev` on `dev`, or the git tag)
+- [.github/workflows/ci.yml](.github/workflows/ci.yml) — lint and unit tests via Task
+- [.github/workflows/image.yml](.github/workflows/image.yml) — publish `ghcr.io/${{ github.repository }}` (`latest` on `main`, `dev` on `dev`, or the git tag)
 
 Local image tasks: `task image:login`, `task image:build`, `task image:publish`.
 

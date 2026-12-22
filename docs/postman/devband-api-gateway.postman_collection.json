@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "DevBand API Gateway",
-    "description": "API for the devband-api-gateway polling service.\n\nDefault server: `http://localhost:8080` (`HTTP_ADDR`).\n\nLocale: send `Accept-Language: ru` or `en` (collection variable `locale`). Unsupported values fall back to Russian. Responses include `Content-Language`. REST errors are `{code, message, details}`.\n\nREST:\n- `GET /api/service/healthz` — liveness (`{\"status\":\"ok\"}`)\n- `GET /api/service/build` — build metadata\n- `GET /api/push/vapid-public-key` — VAPID public key\n- `POST /api/push/subscriptions` — save Web Push subscription\n- `DELETE /api/push/subscriptions` — remove Web Push subscription\n- `GET /api/telegram/bot` — bot status (`configured`, `bot_username`, `bot_id`; token is never returned)\n- `POST /api/telegram/bot/validate` — strict `getMe` check\n- `GET /api/telegram/chats` — list chats (created only via `/start <key>` in Telegram, not REST)\n- `PATCH /api/telegram/chats/{id}` — set `enabled`\n- `DELETE /api/telegram/chats/{id}` — soft-delete chat\n- `GET /api/telegram/templates` — list templates\n- `GET /api/telegram/templates/{purpose}` — get template (`purpose` currently `status_changed`)\n- `PUT /api/telegram/templates/{purpose}` — upsert template body/`enabled`\n- `POST /api/telegram/templates/{purpose}/preview` — render sample event text\n\nGraphQL: `POST /api/graphql`\n- Queries: `services`, `service`, `service_by_name`, `service_groups`, `service_group`, `service_state`, `latest_check_results`, `services_availability`\n- Mutations: `create_service`, `update_service`, `delete_service`, `create_service_group`, `update_service_group`, `delete_service_group`\n- Payload errors: `{ message, code, field, cause }` (localized `message`)\n\nOther:\n- `GET /ui/playground` — GraphQL Playground (development only)\n- `GET /ws` — dashboard WebSocket",
+    "description": "API for the devband-api-gateway polling service.\n\nDefault server: `http://localhost:8080` (`HTTP_ADDR`).\n\nLocale: send `Accept-Language: ru` or `en` (collection variable `locale`). Unsupported values fall back to Russian. Responses include `Content-Language`. REST errors are `{code, message, details}`.\n\nREST:\n- `GET /api/service/healthz` — liveness (`{\"status\":\"ok\"}`)\n- `GET /api/service/build` — build metadata\n- `GET /api/service/branding` — public instance branding (service name, optional light/dark logo URLs; the active logo is also used as favicon)\n- `POST /api/branding` — save instance service name (`branding.settings`; PUT is accepted as an alias)\n- `GET /api/push/vapid-public-key` — VAPID public key\n- `POST /api/push/subscriptions` — save Web Push subscription\n- `DELETE /api/push/subscriptions` — remove Web Push subscription\n- `GET /api/telegram/bot` — bot status (`configured`, `bot_username`, `bot_id`; token is never returned)\n- `POST /api/telegram/bot/validate` — strict `getMe` check\n- `GET /api/telegram/chats` — list chats (created only via `/start <key>` in Telegram, not REST)\n- `PATCH /api/telegram/chats/{id}` — set `enabled`\n- `DELETE /api/telegram/chats/{id}` — soft-delete chat\n- `GET /api/telegram/templates` — list templates\n- `GET /api/telegram/templates/{purpose}` — get template (`purpose` currently `status_changed`)\n- `PUT /api/telegram/templates/{purpose}` — upsert template body/`enabled`\n- `POST /api/telegram/templates/{purpose}/preview` — render sample event text\n\nGraphQL: `POST /api/graphql`\n- Queries: `services`, `service`, `service_by_name`, `service_groups`, `service_group`, `service_state`, `latest_check_results`, `services_availability`\n- Mutations: `create_service`, `update_service`, `delete_service`, `create_service_group`, `update_service_group`, `delete_service_group`\n- Payload errors: `{ message, code, field, cause }` (localized `message`)\n\nOther:\n- `GET /ui/playground` — GraphQL Playground (development only)\n- `GET /ws` — dashboard WebSocket",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -157,6 +157,110 @@
                     "exec": [
                       "pm.test('status is 200', () => pm.response.to.have.status(200));",
                       "pm.test('has service_name', () => pm.expect(pm.response.json().service_name).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Branding",
+          "description": "Public GET under `/api/service/branding`. Saving the instance service name is `POST /api/branding` (`branding.settings`; `PUT` is an alias).",
+          "item": [
+            {
+              "name": "Get Branding",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/service/branding",
+                "description": "Public instance branding: `service_name`, optional `logo_url` / `logo_dark_url`, `updated_at`. The active theme logo is also used as the favicon."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/service/branding"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"service_name\": \"DevBand\",\n  \"logo_url\": null,\n  \"logo_dark_url\": null,\n  \"updated_at\": \"2026-12-21T00:00:00Z\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('has service_name', () => pm.expect(pm.response.json().service_name).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Update Service Name",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"service_name\": \"Acme Ops\"\n}"
+                },
+                "url": "{{baseUrl}}/api/branding",
+                "description": "Upsert the instance service name. Requires `branding.settings`. Empty name falls back to `DevBand`. Max 80 characters. `PUT /api/branding` is an alias."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"service_name\": \"Acme Ops\"\n}"
+                    },
+                    "url": "{{baseUrl}}/api/branding"
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"service_name\": \"Acme Ops\",\n  \"logo_url\": null,\n  \"logo_dark_url\": null,\n  \"updated_at\": \"2026-12-21T00:00:00Z\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('saves service_name', () => pm.expect(pm.response.json().service_name).to.eql('Acme Ops'));"
                     ]
                   }
                 }
