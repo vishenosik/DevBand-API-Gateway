@@ -119,6 +119,7 @@ func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.Telegr
 			r.Method(http.MethodGet, "/healthz", rest.HealthCheckHandler())
 			r.Method(http.MethodGet, "/build", rest.BuildInfoHandler())
 			r.Method(http.MethodGet, "/keycloak", rest.KeycloakHandler(s.auth))
+			r.Method(http.MethodGet, "/auth", rest.AuthHandler(s.auth))
 			if brandingUC != nil {
 				brandingHandler := rest.NewBrandingHandler(brandingUC)
 				r.Method(http.MethodGet, "/branding", brandingHandler.Get())

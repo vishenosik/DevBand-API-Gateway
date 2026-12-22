@@ -1,0 +1,79 @@
+# Realm + public SPA client for Vue (Authorization Code + PKCE).
+# Applied by keycloak-config-cli (idempotent). Existing clients/users are not deleted
+# (IMPORT_MANAGED_* = NO_DELETE).
+#
+# Do not pass KEYCLOAK_REALM / KEYCLOAK_CLIENT_ID into config-cli — those names
+# are reserved for admin login. Use DEVBAND_OIDC_* below instead.
+# roles.client.devband must match KEYCLOAK_CLIENT_ID (default: devband).
+realm: "$(env:DEVBAND_OIDC_REALM)"
+enabled: true
+displayName: DevBand
+internationalizationEnabled: true
+supportedLocales:
+  - ru
+  - en
+defaultLocale: ru
+loginWithEmailAllowed: true
+duplicateEmailsAllowed: false
+resetPasswordAllowed: true
+editUsernameAllowed: false
+bruteForceProtected: true
+# "external" — HTTPS required outside localhost; HTTP is allowed on localhost.
+sslRequired: external
+clients:
+  - clientId: "$(env:DEVBAND_OIDC_CLIENT_ID)"
+    name: DevBand SPA
+    description: Public Vue client (keycloak-js, PKCE)
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    bearerOnly: false
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    frontchannelLogout: true
+    rootUrl: "$(env:DEVBAND_SPA_ORIGIN)"
+    baseUrl: /
+    redirectUris:
+      - "$(env:DEVBAND_SPA_ORIGIN)/*"
+      - https://localhost:5173/*
+      - http://localhost:5173/*
+      - https://localhost:8080/*
+      - http://localhost:8080/*
+    webOrigins:
+      - "+"
+    attributes:
+      pkce.code.challenge.method: S256
+      post.logout.redirect.uris: "+"
+      oauth2.device.authorization.grant.enabled: "false"
+      oidc.ciba.grant.enabled: "false"
+    protocolMappers:
+      - name: client roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        consentRequired: false
+        config:
+          usermodel.clientRoleMapping.clientId: "$(env:DEVBAND_OIDC_CLIENT_ID)"
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "false"
+          access.token.claim: "true"
+          userinfo.token.claim: "false"
+roles:
+  client:
+    devband:
+      - name: services.viewer
+        description: "View services: catalog, groups, hosts, endpoints, statuses, checks, charts, live snapshot, wiki, duty calendar"
+      - name: services.editor
+        description: "Edit services: create, update, and delete services and groups, including mute and alert threshold; edit wiki and duty calendar"
+      - name: admin
+        description: "DevBand admin: Telegram settings (bot, chats, templates)"
+      - name: wiki.viewer
+        description: "View wiki sections and documents"
+      - name: wiki.editor
+        description: "Edit wiki sections and documents"
+      - name: duty.viewer
+        description: "View duty calendar, members, and today's assignments"
+      - name: duty.editor
+        description: "Edit duty members, assignments, vacations, and holidays"

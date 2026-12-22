@@ -46,13 +46,13 @@ func TestMeHandler(t *testing.T) {
 			req: httptest.NewRequest(http.MethodGet, "/api/me", nil).WithContext(
 				rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 					Subject: "a1b2c3-keycloak-sub",
-					Roles:   rbac.Roles{rbac.RoleEditor},
+					Roles:   rbac.Roles{rbac.RoleServicesEditor},
 				}),
 			),
 			want: dto.MeResponse{
 				Subject:     "a1b2c3-keycloak-sub",
-				Roles:       []string{string(rbac.RoleEditor.ID())},
-				Permissions: rbac.RoleEditor.Permissions(),
+				Roles:       []string{string(rbac.RoleServicesEditor.ID())},
+				Permissions: rbac.RoleServicesEditor.Permissions(),
 			},
 		},
 		{
@@ -60,17 +60,17 @@ func TestMeHandler(t *testing.T) {
 			req: httptest.NewRequest(http.MethodGet, "/api/me", nil).WithContext(
 				rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 					Subject: "admin-1",
-					Roles:   rbac.Roles{rbac.RoleViewer, rbac.RoleAdmin, rbac.RoleEditor},
+					Roles:   rbac.Roles{rbac.RoleServicesViewer, rbac.RoleAdmin, rbac.RoleServicesEditor},
 				}),
 			),
 			want: dto.MeResponse{
 				Subject: "admin-1",
 				Roles: []string{
 					string(rbac.RoleAdmin.ID()),
-					string(rbac.RoleEditor.ID()),
-					string(rbac.RoleViewer.ID()),
+					string(rbac.RoleServicesEditor.ID()),
+					string(rbac.RoleServicesViewer.ID()),
 				},
-				Permissions: rbac.Roles{rbac.RoleViewer, rbac.RoleAdmin, rbac.RoleEditor}.ListPermissions(),
+				Permissions: rbac.Roles{rbac.RoleServicesViewer, rbac.RoleAdmin, rbac.RoleServicesEditor}.ListPermissions(),
 			},
 		},
 		{

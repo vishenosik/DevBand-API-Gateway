@@ -1965,9 +1965,9 @@ type Query {
   service_state(service_id: ID!): ServiceState @require(permission: "services.view")
   latest_check_results(service_id: ID!, limit: Int = 50): [CheckResult!]! @require(permission: "services.view")
   services_availability(service_ids: [ID!]!, from: Time!, to: Time!): [ServiceAvailability!]! @require(permission: "services.view")
-  duty_members: [DutyMember!]! @require(permission: "services.view")
-  duty_calendar(from: String!, to: String!): DutyCalendar! @require(permission: "services.view")
-  duty_today: DutyToday! @require(permission: "services.view")
+  duty_members: [DutyMember!]! @require(permission: "duty.view")
+  duty_calendar(from: String!, to: String!): DutyCalendar! @require(permission: "duty.view")
+  duty_today: DutyToday! @require(permission: "duty.view")
 }
 
 type Mutation {
@@ -1977,18 +1977,18 @@ type Mutation {
   create_service_group(input: CreateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
   update_service_group(input: UpdateServiceGroupInput!): ServiceGroupPayload! @require(permission: "services.edit")
   delete_service_group(id: ID!): DeletePayload! @require(permission: "services.edit")
-  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
-  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload! @require(permission: "services.edit")
-  delete_duty_member(id: ID!): DeletePayload! @require(permission: "services.edit")
-  set_duty(input: SetDutyInput!): DutyDayPayload! @require(permission: "services.edit")
-  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  clear_duty(input: ClearDutyInput!): DutyDayPayload! @require(permission: "services.edit")
-  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  set_vacation(input: SetVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload! @require(permission: "services.edit")
-  set_holiday(input: SetHolidayInput!): DutyDayPayload! @require(permission: "services.edit")
-  clear_holiday(date: String!): DutyDayPayload! @require(permission: "services.edit")
+  create_duty_member(input: CreateDutyMemberInput!): DutyMemberPayload! @require(permission: "duty.edit")
+  update_duty_member(input: UpdateDutyMemberInput!): DutyMemberPayload! @require(permission: "duty.edit")
+  delete_duty_member(id: ID!): DeletePayload! @require(permission: "duty.edit")
+  set_duty(input: SetDutyInput!): DutyDayPayload! @require(permission: "duty.edit")
+  set_duty_week(input: SetDutyWeekInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  clear_duty(input: ClearDutyInput!): DutyDayPayload! @require(permission: "duty.edit")
+  clear_duty_week(input: ClearDutyWeekInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  swap_duties(input: SwapDutiesInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  set_vacation(input: SetVacationInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  clear_vacation(input: ClearVacationInput!): DutyCalendarPayload! @require(permission: "duty.edit")
+  set_holiday(input: SetHolidayInput!): DutyDayPayload! @require(permission: "duty.edit")
+  clear_holiday(date: String!): DutyDayPayload! @require(permission: "duty.edit")
 }
 `, BuiltIn: false},
 	{Name: "../schema/wiki.graphqls", Input: `type WikiSection {
@@ -5223,7 +5223,7 @@ func (ec *executionContext) _Mutation_create_duty_member(ctx context.Context, fi
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyMemberPayload
 					return zeroVal, err
@@ -5286,7 +5286,7 @@ func (ec *executionContext) _Mutation_update_duty_member(ctx context.Context, fi
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyMemberPayload
 					return zeroVal, err
@@ -5349,7 +5349,7 @@ func (ec *executionContext) _Mutation_delete_duty_member(ctx context.Context, fi
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DeletePayload
 					return zeroVal, err
@@ -5412,7 +5412,7 @@ func (ec *executionContext) _Mutation_set_duty(ctx context.Context, field graphq
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -5475,7 +5475,7 @@ func (ec *executionContext) _Mutation_set_duty_week(ctx context.Context, field g
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5538,7 +5538,7 @@ func (ec *executionContext) _Mutation_clear_duty(ctx context.Context, field grap
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -5601,7 +5601,7 @@ func (ec *executionContext) _Mutation_clear_duty_week(ctx context.Context, field
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5664,7 +5664,7 @@ func (ec *executionContext) _Mutation_swap_duties(ctx context.Context, field gra
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5727,7 +5727,7 @@ func (ec *executionContext) _Mutation_set_vacation(ctx context.Context, field gr
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5790,7 +5790,7 @@ func (ec *executionContext) _Mutation_clear_vacation(ctx context.Context, field 
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyCalendarPayload
 					return zeroVal, err
@@ -5853,7 +5853,7 @@ func (ec *executionContext) _Mutation_set_holiday(ctx context.Context, field gra
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -5916,7 +5916,7 @@ func (ec *executionContext) _Mutation_clear_holiday(ctx context.Context, field g
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.edit")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.edit")
 				if err != nil {
 					var zeroVal *DutyDayPayload
 					return zeroVal, err
@@ -6848,7 +6848,7 @@ func (ec *executionContext) _Query_duty_members(ctx context.Context, field graph
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.view")
 				if err != nil {
 					var zeroVal []*DutyMember
 					return zeroVal, err
@@ -6900,7 +6900,7 @@ func (ec *executionContext) _Query_duty_calendar(ctx context.Context, field grap
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.view")
 				if err != nil {
 					var zeroVal *DutyCalendar
 					return zeroVal, err
@@ -6962,7 +6962,7 @@ func (ec *executionContext) _Query_duty_today(ctx context.Context, field graphql
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permission, err := ec.unmarshalNString2string(ctx, "services.view")
+				permission, err := ec.unmarshalNString2string(ctx, "duty.view")
 				if err != nil {
 					var zeroVal *DutyToday
 					return zeroVal, err

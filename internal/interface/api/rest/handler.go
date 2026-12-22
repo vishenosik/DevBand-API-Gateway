@@ -37,3 +37,7 @@ func BuildInfoHandler() http.Handler {
 func KeycloakHandler(auth config.AuthConfig) http.Handler {
 	return keycloakHandler(auth)
 }
+
+func AuthHandler(auth config.AuthConfig) http.Handler {
+	return authHandler(auth)
+}

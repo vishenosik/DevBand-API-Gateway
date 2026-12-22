@@ -1,0 +1,14 @@
+# TLS edge in front of Keycloak (prod-style).
+# Host/port come from the compose environment (see KEYCLOAK_HOSTNAME / KEYCLOAK_HOST_PORT).
+{
+	auto_https off
+	admin off
+}
+
+:{$KEYCLOAK_HOST_PORT} {
+	tls /certs/cert.pem /certs/key.pem
+	reverse_proxy keycloak:8080 {
+		header_up X-Forwarded-Proto https
+		header_up X-Real-IP {remote_host}
+	}
+}

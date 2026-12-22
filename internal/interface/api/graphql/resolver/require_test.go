@@ -18,6 +18,8 @@ func TestRequireDirective(t *testing.T) {
 	edit := string(rbac.PermissionServicesEdit.ID())
 	wikiView := string(rbac.PermissionWikiView.ID())
 	wikiEdit := string(rbac.PermissionWikiEdit.ID())
+	dutyView := string(rbac.PermissionDutyView.ID())
+	dutyEdit := string(rbac.PermissionDutyEdit.ID())
 	telegram := string(rbac.PermissionTelegramSettings.ID())
 	branding := string(rbac.PermissionBrandingSettings.ID())
 
@@ -51,7 +53,7 @@ func TestRequireDirective(t *testing.T) {
 		called := false
 		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 			Subject: "u",
-			Roles:   rbac.Roles{rbac.RoleViewer},
+			Roles:   rbac.Roles{rbac.RoleServicesViewer},
 		})
 		res, err := Require(ctx, nil, nextOK(&called), edit)
 		require.Nil(t, res)
@@ -65,7 +67,7 @@ func TestRequireDirective(t *testing.T) {
 		called := false
 		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 			Subject: "u",
-			Roles:   rbac.Roles{rbac.RoleEditor},
+			Roles:   rbac.Roles{rbac.RoleServicesEditor},
 		})
 		res, err := Require(ctx, nil, nextOK(&called), edit)
 		require.NoError(t, err)
@@ -78,7 +80,7 @@ func TestRequireDirective(t *testing.T) {
 		called := false
 		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 			Subject: "u",
-			Roles:   rbac.Roles{rbac.RoleEditor},
+			Roles:   rbac.Roles{rbac.RoleServicesEditor},
 		})
 		res, err := Require(ctx, nil, nextOK(&called), view)
 		require.NoError(t, err)
@@ -117,12 +119,51 @@ func TestRequireDirective(t *testing.T) {
 		called := false
 		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 			Subject: "u",
-			Roles:   rbac.Roles{rbac.RoleEditor},
+			Roles:   rbac.Roles{rbac.RoleServicesEditor},
 		})
 		res, err := Require(ctx, nil, nextOK(&called), wikiEdit)
 		require.NoError(t, err)
 		require.Equal(t, "ok", res)
 		require.True(t, called)
+	})
+
+	t.Run("duty editor include tree grants duty view", func(t *testing.T) {
+		t.Parallel()
+		called := false
+		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
+			Subject: "u",
+			Roles:   rbac.Roles{rbac.RoleDutyEditor},
+		})
+		res, err := Require(ctx, nil, nextOK(&called), dutyView)
+		require.NoError(t, err)
+		require.Equal(t, "ok", res)
+		require.True(t, called)
+	})
+
+	t.Run("duty viewer denied duty edit", func(t *testing.T) {
+		t.Parallel()
+		called := false
+		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
+			Subject: "u",
+			Roles:   rbac.Roles{rbac.RoleDutyViewer},
+		})
+		res, err := Require(ctx, nil, nextOK(&called), dutyEdit)
+		require.Nil(t, res)
+		require.ErrorIs(t, err, xerrors.ErrPermission)
+		require.False(t, called)
+	})
+
+	t.Run("wiki editor denied duty edit", func(t *testing.T) {
+		t.Parallel()
+		called := false
+		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
+			Subject: "u",
+			Roles:   rbac.Roles{rbac.RoleWikiEditor},
+		})
+		res, err := Require(ctx, nil, nextOK(&called), dutyEdit)
+		require.Nil(t, res)
+		require.ErrorIs(t, err, xerrors.ErrPermission)
+		require.False(t, called)
 	})
 
 	t.Run("admin include tree grants telegram settings", func(t *testing.T) {

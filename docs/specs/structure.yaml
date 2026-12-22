@@ -77,6 +77,8 @@ root:
                   description: Wiki section and document use cases — nested section tree, document CRUD, and tree listing.
                 media:
                   description: Shared object-store media use cases — upload and download images and files into separate buckets.
+                middleware:
+                  description: HTTP auth and permission middleware (JWT parse, RequireAuth, RequirePermissions).
                 branding:
                   description: Instance branding use cases — service name and light/dark logos (also used as favicon) for self-hosted deployments.
 
@@ -116,6 +118,9 @@ root:
             events:
               description: Domain facts — DomainEvent interface, ServiceStateUpdated, and related event types.
 
+            rbac:
+              description: Roles, permissions, and OIDC claims in request context for authorization.
+
         infrastructure:
           description: Инфраструктурный слой — технические адаптеры (БД, внешние API). Реализует интерфейсы domain.
           children:
@@ -139,6 +144,11 @@ root:
                   description: Telegram Bot API client — getMe, getUpdates, sendMessage, and alert notifier.
                 s3:
                   description: AWS S3-compatible object store client (MinIO locally) — put and get objects in configured image and file buckets.
+                oidc:
+                  description: Generic OIDC JWT verification via discovery and JWKS, plus identity-provider factory (AUTH_PROVIDER).
+                  children:
+                    keycloak:
+                      description: Keycloak identity-provider adapter — realm issuer URLs, resource_access role mapping, public SPA settings.
 
         interface:
           description: Слой доставки — взаимодействие с внешним миром (HTTP REST, GraphQL и т.д.).
@@ -185,6 +195,8 @@ root:
           children:
             init:
               description: Init scripts for PostgreSQL container — user/database bootstrap.
+        keycloak:
+          description: Keycloak realm import for the DevBand SPA (public PKCE client, client roles).
 
     docs:
       description: Документация проекта — спецификации, API-коллекции, диаграммы.

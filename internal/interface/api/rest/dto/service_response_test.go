@@ -1,0 +1,63 @@
+package dto
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/vishenosik/devband-api-gateway/internal/config"
+)
+
+func TestNewKeycloakResponse(t *testing.T) {
+	t.Parallel()
+
+	got := NewKeycloakResponse(config.AuthConfig{})
+	require.Equal(t, &KeycloakResponse{}, got)
+
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"url":"","realm":"","client_id":""}`, string(raw))
+
+	got = NewKeycloakResponse(config.AuthConfig{
+		Keycloak: config.KeycloakAuthConfig{URL: "http://localhost:8155"},
+	})
+	require.Equal(t, &KeycloakResponse{
+		URL:      "http://localhost:8155",
+		Realm:    "devband",
+		ClientID: "devband",
+	}, got)
+}
+
+func TestNewAuthResponse(t *testing.T) {
+	t.Parallel()
+
+	got := NewAuthResponse(config.AuthConfig{})
+	require.Equal(t, &AuthResponse{}, got)
+
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"provider":""}`, string(raw))
+
+	got = NewAuthResponse(config.AuthConfig{
+		Provider: config.AuthProviderKeycloak,
+		Keycloak: config.KeycloakAuthConfig{
+			URL:      "http://localhost:8155",
+			Realm:    "devband",
+			ClientID: "devband",
+		},
+	})
+	require.Equal(t, &AuthResponse{
+		Provider: "keycloak",
+		URL:      "http://localhost:8155",
+		Realm:    "devband",
+		ClientID: "devband",
+	}, got)
+
+	raw, err = json.Marshal(got)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"provider":"keycloak","url":"http://localhost:8155","realm":"devband","client_id":"devband"}`, string(raw))
+
+	got = NewAuthResponse(config.AuthConfig{Provider: config.AuthProviderZitadel})
+	require.Equal(t, &AuthResponse{}, got)
+}
