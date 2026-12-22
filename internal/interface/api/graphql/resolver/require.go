@@ -10,7 +10,7 @@ import (
 )
 
 // knownPermissions maps GraphQL @require strings to canonical permission
-// pointers so include-trees (edit→view, all→telegram.settings) apply.
+// pointers so include-trees (edit→view, all→telegram.settings/branding.settings) apply.
 var knownPermissions = map[rbac.PermissionID]*rbac.Permission{
 	rbac.PermissionAll.ID():              rbac.PermissionAll,
 	rbac.PermissionServicesView.ID():     rbac.PermissionServicesView,
@@ -18,6 +18,7 @@ var knownPermissions = map[rbac.PermissionID]*rbac.Permission{
 	rbac.PermissionWikiView.ID():         rbac.PermissionWikiView,
 	rbac.PermissionWikiEdit.ID():         rbac.PermissionWikiEdit,
 	rbac.PermissionTelegramSettings.ID(): rbac.PermissionTelegramSettings,
+	rbac.PermissionBrandingSettings.ID(): rbac.PermissionBrandingSettings,
 }
 
 func permissionByID(id string) (*rbac.Permission, bool) {

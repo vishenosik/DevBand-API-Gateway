@@ -77,6 +77,8 @@ root:
                   description: Wiki section and document use cases — nested section tree, document CRUD, and tree listing.
                 media:
                   description: Shared object-store media use cases — upload and download images and files into separate buckets.
+                branding:
+                  description: Instance branding use cases — service name and light/dark logos (also used as favicon) for self-hosted deployments.
 
             wrappers:
               description: Application-layer decorators around use cases.
@@ -173,7 +175,7 @@ root:
       description: Исходники SQL-запросов для генерации кода через sqlc.
       children:
         queries:
-          description: Именованные SQL-запросы по сущностям (services, hosts, endpoints, service_groups, service_states, check_results, push_subscriptions, alert_states, telegram, duty).
+          description: Именованные SQL-запросы по сущностям (services, hosts, endpoints, service_groups, service_states, check_results, push_subscriptions, alert_states, telegram, duty, wiki, branding).
 
     deploy:
       description: Docker-образы и compose-файлы для локальной разработки и self-host.
