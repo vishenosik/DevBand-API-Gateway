@@ -4,6 +4,7 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    container_name: postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -11,6 +12,9 @@ services:
       DEVBAND_DB_USER: ${DEVBAND_DB_USER}
       DEVBAND_DB_PASSWORD: ${DEVBAND_DB_PASSWORD}
       DEVBAND_DB_NAME: ${DEVBAND_DB_NAME}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME}
     ports:
       - "5432:5432"
     volumes:
@@ -22,13 +26,91 @@ services:
       timeout: 5s
       retries: 10
 
+  # Keycloak speaks HTTP on the host. TLS, if needed, terminates at an edge proxy.
+  keycloak:
+    image: keycloak/keycloak:26.3.2
+    container_name: keycloak
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_DRIVER: org.postgresql.Driver
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_DB_SCHEMA: public
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME}
+      # Hostname v2: public URL the browser uses (must match KEYCLOAK_URL on the SPA).
+      KC_HOSTNAME: ${KEYCLOAK_URL:-http://localhost:8155}
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_PROXY_HEADERS: ${KEYCLOAK_PROXY_HEADERS:-xforwarded}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-temporary-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-password}
+    expose:
+      - "8080"
+      - "9000"
+    command:
+      - start
+      - --http-enabled=true
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # Idempotent realm/client sync. Waits until Keycloak answers, then exits 0.
+  # Existing clients not listed in deploy/keycloak/ are left alone (NO_DELETE).
+  keycloak-config:
+    image: adorsys/keycloak-config-cli:latest-26
+    container_name: keycloak-config
+    restart: "no"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_LOGINREALM: master
+      KEYCLOAK_USER: ${KEYCLOAK_ADMIN_USER:-temporary-admin}
+      KEYCLOAK_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-password}
+      KEYCLOAK_AVAILABILITYCHECK_ENABLED: "true"
+      KEYCLOAK_AVAILABILITYCHECK_TIMEOUT: 180s
+      IMPORT_FILES_LOCATIONS: /config/*
+      IMPORT_VARSUBSTITUTION_ENABLED: "true"
+      IMPORT_MANAGED_CLIENT: NO_DELETE
+      IMPORT_MANAGED_CLIENT_SCOPE: NO_DELETE
+      IMPORT_MANAGED_ROLE: NO_DELETE
+      IMPORT_MANAGED_GROUP: NO_DELETE
+      # Do not pass KEYCLOAK_REALM / KEYCLOAK_CLIENT_ID here — config-cli uses them for admin login.
+      DEVBAND_OIDC_REALM: ${KEYCLOAK_REALM:-devband}
+      DEVBAND_OIDC_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-devband}
+      DEVBAND_SPA_ORIGIN: ${KEYCLOAK_SPA_ORIGIN:-http://localhost:5173}
+    volumes:
+      - ./keycloak:/config:ro
+
+  keycloak-proxy:
+    image: caddy:2.10-alpine
+    container_name: keycloak-proxy
+    depends_on:
+      - keycloak
+    environment:
+      KEYCLOAK_HOST_PORT: ${KEYCLOAK_HOST_PORT:-8155}
+    ports:
+      - "${KEYCLOAK_HOST_PORT:-8155}:${KEYCLOAK_HOST_PORT:-8155}"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs/keycloak.pem:/certs/cert.pem:ro
+      - ./certs/keycloak-key.pem:/certs/key.pem:ro
+
   # Optional TLS edge in front of a host-run gateway (task run-dev).
   # Default local flow is HTTP on :8080 and does not need this service or certs.
   # Enable with: docker compose --profile tls up -d
   # Place your own files at deploy/certs/cert.pem and deploy/certs/key.pem.
   app-proxy:
     image: caddy:2.10-alpine
-    profiles: ["tls"]
+    container_name: app-proxy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -38,11 +120,12 @@ services:
       - "${APP_HOST_PORT:-8443}:${APP_HOST_PORT:-8443}"
     volumes:
       - ./caddy/Caddyfile.app:/etc/caddy/Caddyfile:ro
-      - ./certs/cert.pem:/certs/cert.pem:ro
-      - ./certs/key.pem:/certs/key.pem:ro
+      - ./certs/gateway.pem:/certs/cert.pem:ro
+      - ./certs/gateway-key.pem:/certs/key.pem:ro
 
   minio:
     image: mirror.gcr.io/chainguard/minio:latest
+    container_name: minio
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}

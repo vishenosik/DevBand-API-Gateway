@@ -34,28 +34,82 @@ type ServerConfig struct {
 	Addr AddrParam `env:"HTTP_ADDR" env-default:"8080"`
 }
 
-// AuthConfig configures optional Keycloak OIDC JWT validation.
-// When KeycloakURL is empty, authentication is disabled (local/dev without Keycloak).
+const (
+	AuthProviderKeycloak = "keycloak"
+	AuthProviderZitadel  = "zitadel"
+
+	DefaultKeycloakRealm    = "devband"
+	DefaultKeycloakClientID = "devband"
+)
+
+// AuthConfig selects an identity-provider module for optional OIDC JWT validation.
+// Empty provider config (for keycloak: empty KEYCLOAK_URL) disables authentication.
 type AuthConfig struct {
-	// KeycloakURL is the Keycloak base URL (issuer base), e.g. http://localhost:8155.
-	KeycloakURL string `env:"KEYCLOAK_URL"`
-	// KeycloakRealm is the realm name, e.g. devband.
-	KeycloakRealm string `env:"KEYCLOAK_REALM" env-default:"devband"`
-	// KeycloakClientID is the expected audience / authorized party (public SPA client).
-	KeycloakClientID string `env:"KEYCLOAK_CLIENT_ID" env-default:"devband"`
-	// KeycloakInsecureSkipVerify is whether to skip certificate verification.
-	KeycloakInsecureSkipVerify bool `env:"KEYCLOAK_INSECURE_SKIP_VERIFY" env-default:"false"`
+	// Provider is the identity-provider module (keycloak, later zitadel).
+	Provider string `env:"AUTH_PROVIDER" env-default:"keycloak"`
+	Keycloak KeycloakAuthConfig
 }
 
-// Enabled reports whether JWT authentication is required.
+// KeycloakAuthConfig is the Keycloak identity-provider settings.
+// KEYCLOAK_* names are kept so existing .env files keep working.
+type KeycloakAuthConfig struct {
+	// URL is the Keycloak base URL (issuer base), e.g. http://localhost:8155.
+	URL string `env:"KEYCLOAK_URL"`
+	// Realm is the realm name, e.g. devband.
+	Realm string `env:"KEYCLOAK_REALM" env-default:"devband"`
+	// ClientID is the expected audience / authorized party (public SPA client).
+	ClientID string `env:"KEYCLOAK_CLIENT_ID" env-default:"devband"`
+	// InsecureSkipVerify skips TLS certificate verification.
+	InsecureSkipVerify bool `env:"KEYCLOAK_INSECURE_SKIP_VERIFY" env-default:"false"`
+}
+
+// ProviderName returns the normalized identity-provider id (default keycloak).
+func (c AuthConfig) ProviderName() string {
+	provider := strings.ToLower(strings.TrimSpace(c.Provider))
+	if provider == "" {
+		return AuthProviderKeycloak
+	}
+	return provider
+}
+
+// Validate reports unknown or unimplemented AUTH_PROVIDER values.
+func (c AuthConfig) Validate() error {
+	switch c.ProviderName() {
+	case AuthProviderKeycloak:
+		return nil
+	case AuthProviderZitadel:
+		return fmt.Errorf("auth provider %q is not implemented yet", AuthProviderZitadel)
+	default:
+		return fmt.Errorf("unknown auth provider %q", strings.TrimSpace(c.Provider))
+	}
+}
+
+// Enabled reports whether the selected provider is configured.
+// For keycloak, a non-empty KEYCLOAK_URL enables JWT authentication.
 func (c AuthConfig) Enabled() bool {
-	return strings.TrimSpace(c.KeycloakURL) != ""
+	switch c.ProviderName() {
+	case AuthProviderKeycloak:
+		return strings.TrimSpace(c.Keycloak.URL) != ""
+	default:
+		return false
+	}
 }
 
-// IssuerURL returns the OIDC issuer URL: {KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}.
+// IssuerURL returns the OIDC issuer URL for the selected provider.
+// For keycloak: {KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}.
 func (c AuthConfig) IssuerURL() string {
-	base := strings.TrimRight(strings.TrimSpace(c.KeycloakURL), "/")
-	realm := strings.TrimSpace(c.KeycloakRealm)
+	switch c.ProviderName() {
+	case AuthProviderKeycloak:
+		return c.Keycloak.IssuerURL()
+	default:
+		return ""
+	}
+}
+
+// IssuerURL returns {URL}/realms/{Realm}, or empty when either part is missing.
+func (c KeycloakAuthConfig) IssuerURL() string {
+	base := strings.TrimRight(strings.TrimSpace(c.URL), "/")
+	realm := strings.TrimSpace(c.Realm)
 	if base == "" || realm == "" {
 		return ""
 	}
@@ -148,10 +202,11 @@ func (c Config) LogValue() slog.Value {
 func (c AuthConfig) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Bool("enabled", c.Enabled()),
-		slog.String("realm", c.KeycloakRealm),
-		slog.String("client_id", c.KeycloakClientID),
+		slog.String("provider", c.ProviderName()),
+		slog.String("realm", c.Keycloak.Realm),
+		slog.String("client_id", c.Keycloak.ClientID),
 		slog.String("issuer", c.IssuerURL()),
-		slog.Bool("insecure_skip_verify", c.KeycloakInsecureSkipVerify),
+		slog.Bool("insecure_skip_verify", c.Keycloak.InsecureSkipVerify),
 	)
 }
 

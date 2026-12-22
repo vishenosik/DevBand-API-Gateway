@@ -66,6 +66,7 @@ type Querier interface {
 	GetServiceByName(ctx context.Context, name string) (Service, error)
 	GetServiceStateByServiceId(ctx context.Context, serviceID uuid.UUID) (ServiceState, error)
 	GetServicesByGroupId(ctx context.Context, groupID pgtype.UUID) ([]Service, error)
+	GetSetting(ctx context.Context, id string) (Setting, error)
 	GetTelegramChatByChatId(ctx context.Context, chatID int64) (TelegramChat, error)
 	GetTelegramChatById(ctx context.Context, id uuid.UUID) (TelegramChat, error)
 	GetTelegramTemplateByPurpose(ctx context.Context, purpose TelegramTemplatePurpose) (TelegramTemplate, error)
@@ -94,6 +95,7 @@ type Querier interface {
 	UpsertDutyHoliday(ctx context.Context, arg UpsertDutyHolidayParams) (DutyHoliday, error)
 	UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (PushSubscription, error)
 	UpsertServiceState(ctx context.Context, arg UpsertServiceStateParams) error
+	UpsertSetting(ctx context.Context, arg UpsertSettingParams) (Setting, error)
 	UpsertTelegramChat(ctx context.Context, arg UpsertTelegramChatParams) (TelegramChat, error)
 	UpsertTelegramTemplate(ctx context.Context, arg UpsertTelegramTemplateParams) (TelegramTemplate, error)
 }

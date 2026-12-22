@@ -37,7 +37,7 @@ func NewApp() *App {
 		di.Config(),
 		di.TokenVerifier(),
 		api.WithGraphQLHandler(gqlResolver),
-		api.WithRestHandler(di.PushUseCase(), di.TelegramUseCase(), di.MediaUseCase()),
+		api.WithRestHandler(di.PushUseCase(), di.TelegramUseCase(), di.MediaUseCase(), di.BrandingUseCase()),
 		api.WithWebSocketHandler(ws.NewHandler(di.RealtimeHub())),
 	)
 	if di.Config().Build.Env.IsDev() {
