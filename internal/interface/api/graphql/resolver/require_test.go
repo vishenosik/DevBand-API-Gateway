@@ -197,7 +197,7 @@ func TestRequireDirective(t *testing.T) {
 		called := false
 		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
 			Subject: "u",
-			Roles:   rbac.Roles{rbac.RoleEditor},
+			Roles:   rbac.Roles{rbac.RoleServicesEditor},
 		})
 		res, err := Require(ctx, nil, nextOK(&called), branding)
 		require.Nil(t, res)
