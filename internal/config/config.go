@@ -35,9 +35,9 @@ type ServerConfig struct {
 }
 
 const (
-	AuthProviderKeycloak  = "keycloak"
-	AuthProviderZitadel   = "zitadel"
-	AuthProviderDisabled  = "disabled"
+	AuthProviderKeycloak    = "keycloak"
+	AuthProviderZitadel     = "zitadel"
+	AuthProviderDisabled    = "disabled"
 	DefaultKeycloakRealm    = "devband"
 	DefaultKeycloakClientID = "devband"
 	DefaultZitadelClientID  = "devband"
