@@ -58,6 +58,21 @@ func TestNewAuthResponse(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"provider":"keycloak","url":"http://localhost:8155","realm":"devband","client_id":"devband"}`, string(raw))
 
-	got = NewAuthResponse(config.AuthConfig{Provider: config.AuthProviderZitadel})
+	got = NewAuthResponse(config.AuthConfig{
+		Provider: config.AuthProviderZitadel,
+		Zitadel: config.ZitadelAuthConfig{
+			URL:      "https://zitadel.example",
+			OrgID:    "org-1",
+			ClientID: "spa",
+		},
+	})
+	require.Equal(t, &AuthResponse{
+		Provider: "zitadel",
+		URL:      "https://zitadel.example",
+		Realm:    "org-1",
+		ClientID: "spa",
+	}, got)
+
+	got = NewAuthResponse(config.AuthConfig{Provider: config.AuthProviderDisabled})
 	require.Equal(t, &AuthResponse{}, got)
 }
