@@ -29,6 +29,19 @@ func New(ctx context.Context, cfg config.S3Config, bucket string) (repositories.
 		return nil, nil //nolint:nilnil
 	}
 
+	api, err := newAPI(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	store := &client{api: api, bucket: bucket}
+	if err := store.ensureBucket(ctx); err != nil {
+		return nil, err
+	}
+	return store, nil
+}
+
+func newAPI(ctx context.Context, cfg config.S3Config) (*s3.Client, error) {
 	opts := []func(*awsconfig.LoadOptions) error{
 		awsconfig.WithRegion(cfg.Region),
 	}
@@ -43,20 +56,14 @@ func New(ctx context.Context, cfg config.S3Config, bucket string) (repositories.
 		return nil, fmt.Errorf("load aws config: %w", err)
 	}
 
-	api := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+	return s3.NewFromConfig(awsCfg, func(o *s3.Options) {
 		o.UsePathStyle = cfg.UsePathStyle
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 		if endpoint := strings.TrimSpace(cfg.Endpoint); endpoint != "" {
 			o.BaseEndpoint = aws.String(endpoint)
 		}
-	})
-
-	store := &client{api: api, bucket: bucket}
-	if err := store.ensureBucket(ctx); err != nil {
-		return nil, err
-	}
-	return store, nil
+	}), nil
 }
 
 func (c *client) ensureBucket(ctx context.Context) error {
