@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,37 +11,28 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
 type telegramChatRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewTelegramChatRepository(queries *db.Queries) repositories.TelegramChatRepository {
-	return &telegramChatRepository{queries: queries}
+func (p *Pool) TelegramChatRepository() repositories.TelegramChatRepository {
+	return &telegramChatRepository{pool: p}
 }
 
-func (r *telegramChatRepository) q(ctx context.Context) *db.Queries {
-	return queriesOr(ctx, r.queries)
+func (r *telegramChatRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *telegramChatRepository) Upsert(ctx context.Context, chat entities.ValidatedTelegramChat) (*entities.TelegramChat, error) {
-	c := chat.Value
-	row, err := r.q(ctx).UpsertTelegramChat(ctx, db.UpsertTelegramChatParams{
-		ID:        c.ID(),
-		ChatID:    c.ChatID(),
-		Title:     textFromString(c.Title()),
-		ChatType:  nullTelegramChatType(c.ChatType()),
-		Username:  textFromString(c.Username()),
-		Enabled:   c.Enabled(),
-		CreatedAt: timestamptzFromTime(c.CreatedAt()),
-		UpdatedAt: timestamptzFromTime(c.UpdatedAt()),
-	})
+	row, err := r.q(ctx).UpsertTelegramChat(ctx, dto.ToDbUpsertTelegramChatParams(chat))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("upsert telegram chat: %w", dto.PgError(err))
 	}
-	return fromDBTelegramChat(row), nil
+	return dto.FromDbTelegramChat(row), nil
 }
 
 func (r *telegramChatRepository) FindByID(ctx context.Context, id uuid.UUID) (*entities.TelegramChat, error) {
@@ -49,9 +41,9 @@ func (r *telegramChatRepository) FindByID(ctx context.Context, id uuid.UUID) (*e
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get telegram chat by id: %w", err)
 	}
-	return fromDBTelegramChat(row), nil
+	return dto.FromDbTelegramChat(row), nil
 }
 
 func (r *telegramChatRepository) FindByChatID(ctx context.Context, chatID int64) (*entities.TelegramChat, error) {
@@ -60,160 +52,95 @@ func (r *telegramChatRepository) FindByChatID(ctx context.Context, chatID int64)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get telegram chat by chat id: %w", err)
 	}
-	return fromDBTelegramChat(row), nil
+	return dto.FromDbTelegramChat(row), nil
 }
 
 func (r *telegramChatRepository) List(ctx context.Context) ([]*entities.TelegramChat, error) {
 	rows, err := r.q(ctx).ListTelegramChats(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list telegram chats: %w", err)
 	}
-	out := make([]*entities.TelegramChat, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBTelegramChat(row)
-	}
-	return out, nil
+	return dto.FromDbTelegramChatList(rows), nil
 }
 
 func (r *telegramChatRepository) ListEnabled(ctx context.Context) ([]*entities.TelegramChat, error) {
 	rows, err := r.q(ctx).ListEnabledTelegramChats(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list enabled telegram chats: %w", err)
 	}
-	out := make([]*entities.TelegramChat, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBTelegramChat(row)
-	}
-	return out, nil
+	return dto.FromDbTelegramChatList(rows), nil
 }
 
 func (r *telegramChatRepository) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool) (*entities.TelegramChat, error) {
-	row, err := r.q(ctx).UpdateTelegramChatEnabled(ctx, db.UpdateTelegramChatEnabledParams{
-		ID:      id,
-		Enabled: enabled,
-	})
+	row, err := r.q(ctx).UpdateTelegramChatEnabled(ctx, dto.ToDbUpdateTelegramChatEnabledParams(id, enabled))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("update telegram chat enabled: %w", err)
 	}
-	return fromDBTelegramChat(row), nil
+	return dto.FromDbTelegramChat(row), nil
 }
 
 func (r *telegramChatRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q(ctx).DeleteTelegramChat(ctx, id)
+	if err := r.q(ctx).DeleteTelegramChat(ctx, id); err != nil {
+		return fmt.Errorf("delete telegram chat: %w", err)
+	}
+	return nil
 }
 
 func (r *telegramChatRepository) DisableByChatID(ctx context.Context, chatID int64) error {
-	return r.q(ctx).DisableTelegramChatByChatId(ctx, chatID)
-}
-
-func fromDBTelegramChat(row db.TelegramChat) *entities.TelegramChat {
-	return entities.NewTelegramChat(
-		entities.TelegramChatVariants{
-			ChatID:   row.ChatID,
-			Title:    stringFromText(row.Title),
-			ChatType: telegramChatTypeFromNull(row.ChatType),
-			Username: stringFromText(row.Username),
-			Enabled:  row.Enabled,
-		},
-		entities.CreatedTelegramChat(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
-}
-
-func nullTelegramChatType(t entities.TelegramChatType) db.NullTelegramChatType {
-	if t == "" {
-		return db.NullTelegramChatType{}
+	if err := r.q(ctx).DisableTelegramChatByChatId(ctx, chatID); err != nil {
+		return fmt.Errorf("disable telegram chat: %w", err)
 	}
-	return db.NullTelegramChatType{TelegramChatType: db.TelegramChatType(t), Valid: true}
-}
-
-func telegramChatTypeFromNull(t db.NullTelegramChatType) entities.TelegramChatType {
-	if !t.Valid {
-		return ""
-	}
-	return entities.TelegramChatType(t.TelegramChatType)
+	return nil
 }
 
 type telegramTemplateRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewTelegramTemplateRepository(queries *db.Queries) repositories.TelegramTemplateRepository {
-	return &telegramTemplateRepository{queries: queries}
+func (p *Pool) TelegramTemplateRepository() repositories.TelegramTemplateRepository {
+	return &telegramTemplateRepository{pool: p}
 }
 
-func (r *telegramTemplateRepository) q(ctx context.Context) *db.Queries {
-	return queriesOr(ctx, r.queries)
+func (r *telegramTemplateRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *telegramTemplateRepository) Upsert(
 	ctx context.Context,
 	template entities.ValidatedTelegramTemplate,
 ) (*entities.TelegramTemplate, error) {
-	t := template.Value
-	row, err := r.q(ctx).UpsertTelegramTemplate(ctx, db.UpsertTelegramTemplateParams{
-		ID:        t.ID(),
-		Purpose:   db.TelegramTemplatePurpose(t.Purpose()),
-		Name:      t.Name(),
-		Body:      t.Body(),
-		Enabled:   t.Enabled(),
-		CreatedAt: timestamptzFromTime(t.CreatedAt()),
-		UpdatedAt: timestamptzFromTime(t.UpdatedAt()),
-	})
+	row, err := r.q(ctx).UpsertTelegramTemplate(ctx, dto.ToDbUpsertTelegramTemplateParams(template))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("upsert telegram template: %w", dto.PgError(err))
 	}
-	return fromDBTelegramTemplate(row), nil
+	return dto.FromDbTelegramTemplate(row), nil
 }
 
 func (r *telegramTemplateRepository) FindByPurpose(
 	ctx context.Context,
 	purpose entities.TelegramTemplatePurpose,
 ) (*entities.TelegramTemplate, error) {
-	row, err := r.q(ctx).GetTelegramTemplateByPurpose(ctx, db.TelegramTemplatePurpose(purpose))
+	row, err := r.q(ctx).GetTelegramTemplateByPurpose(ctx, dto.ToDbTelegramTemplatePurpose(purpose))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get telegram template: %w", err)
 	}
-	return fromDBTelegramTemplate(row), nil
+	return dto.FromDbTelegramTemplate(row), nil
 }
 
 func (r *telegramTemplateRepository) List(ctx context.Context) ([]*entities.TelegramTemplate, error) {
 	rows, err := r.q(ctx).ListTelegramTemplates(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list telegram templates: %w", err)
 	}
-	out := make([]*entities.TelegramTemplate, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBTelegramTemplate(row)
-	}
-	return out, nil
-}
-
-func fromDBTelegramTemplate(row db.TelegramTemplate) *entities.TelegramTemplate {
-	return entities.NewTelegramTemplate(
-		entities.TelegramTemplateVariants{
-			Purpose: entities.TelegramTemplatePurpose(row.Purpose),
-			Name:    row.Name,
-			Body:    row.Body,
-			Enabled: row.Enabled,
-		},
-		entities.CreatedTelegramTemplate(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
+	return dto.FromDbTelegramTemplateList(rows), nil
 }
 
 var (

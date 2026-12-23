@@ -2,68 +2,50 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
 type pushSubscriptionRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewPushSubscriptionRepository(queries *db.Queries) repositories.PushSubscriptionRepository {
-	return &pushSubscriptionRepository{queries: queries}
+func (p *Pool) PushSubscriptionRepository() repositories.PushSubscriptionRepository {
+	return &pushSubscriptionRepository{pool: p}
+}
+
+func (r *pushSubscriptionRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *pushSubscriptionRepository) Upsert(
 	ctx context.Context,
 	sub entities.ValidatedPushSubscription,
 ) (*entities.PushSubscription, error) {
-	s := sub.Value
-	row, err := r.queries.UpsertPushSubscription(ctx, db.UpsertPushSubscriptionParams{
-		ID:        s.ID(),
-		Endpoint:  s.Endpoint(),
-		P256dh:    s.P256dh(),
-		Auth:      s.Auth(),
-		UserAgent: textFromString(s.UserAgent()),
-		CreatedAt: timestamptzFromTime(s.CreatedAt()),
-		UpdatedAt: timestamptzFromTime(s.UpdatedAt()),
-	})
+	row, err := r.q(ctx).UpsertPushSubscription(ctx, dto.ToDbUpsertPushSubscriptionParams(sub))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("upsert push subscription: %w", dto.PgError(err))
 	}
-	return fromDBPushSubscription(row), nil
+	return dto.FromDbPushSubscription(row), nil
 }
 
 func (r *pushSubscriptionRepository) DeleteByEndpoint(ctx context.Context, endpoint string) error {
-	return r.queries.DeletePushSubscriptionByEndpoint(ctx, endpoint)
+	if err := r.q(ctx).DeletePushSubscriptionByEndpoint(ctx, endpoint); err != nil {
+		return fmt.Errorf("delete push subscription: %w", err)
+	}
+	return nil
 }
 
 func (r *pushSubscriptionRepository) List(ctx context.Context) ([]*entities.PushSubscription, error) {
-	rows, err := r.queries.ListPushSubscriptions(ctx)
+	rows, err := r.q(ctx).ListPushSubscriptions(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list push subscriptions: %w", err)
 	}
-	out := make([]*entities.PushSubscription, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBPushSubscription(row)
-	}
-	return out, nil
+	return dto.FromDbPushSubscriptionList(rows), nil
 }
 
-func fromDBPushSubscription(row db.PushSubscription) *entities.PushSubscription {
-	return entities.NewPushSubscription(
-		entities.PushSubscriptionVariants{
-			Endpoint:  row.Endpoint,
-			P256dh:    row.P256dh,
-			Auth:      row.Auth,
-			UserAgent: stringFromText(row.UserAgent),
-		},
-		entities.CreatedPushSubscription(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
-}
+var _ repositories.PushSubscriptionRepository = (*pushSubscriptionRepository)(nil)

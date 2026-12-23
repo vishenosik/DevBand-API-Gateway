@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,52 +11,38 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
 type serviceStateRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewServiceStateRepository(queries *db.Queries) repositories.ServiceStateRepository {
-	return &serviceStateRepository{queries: queries}
+func (p *Pool) ServiceStateRepository() repositories.ServiceStateRepository {
+	return &serviceStateRepository{pool: p}
+}
+
+func (r *serviceStateRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *serviceStateRepository) Upsert(ctx context.Context, state *entities.ServiceState) error {
-	return r.queries.UpsertServiceState(ctx, db.UpsertServiceStateParams{
-		ServiceID:           state.ServiceID,
-		Status:              db.ServiceStatus(state.Status),
-		LastCheckAt:         timestamptzFromTime(state.LastCheckAt),
-		LastSuccessAt:       timestamptzFromTime(state.LastSuccessAt),
-		LastFailureAt:       timestamptzFromTime(state.LastFailureAt),
-		ActiveHostID:        pgUUIDFromUUID(state.ActiveHostID),
-		ActiveEndpointID:    pgUUIDFromUUID(state.ActiveEndpointID),
-		ConsecutiveFailures: state.ConsecutiveFailures,
-		UpdatedAt:           timestamptzFromTime(state.UpdatedAt),
-	})
+	if err := r.q(ctx).UpsertServiceState(ctx, dto.ToDbUpsertServiceStateParams(state)); err != nil {
+		return fmt.Errorf("upsert service state: %w", dto.PgError(err))
+	}
+	return nil
 }
 
 func (r *serviceStateRepository) FindByServiceID(ctx context.Context, serviceID uuid.UUID) (*entities.ServiceState, error) {
-	row, err := r.queries.GetServiceStateByServiceId(ctx, serviceID)
+	row, err := r.q(ctx).GetServiceStateByServiceId(ctx, serviceID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get service state: %w", err)
 	}
-	return fromDBServiceState(row), nil
+	return dto.FromDbServiceState(row), nil
 }
 
-func fromDBServiceState(row db.ServiceState) *entities.ServiceState {
-	return &entities.ServiceState{
-		ServiceID:           row.ServiceID,
-		Status:              entities.ServiceStatus(row.Status),
-		LastCheckAt:         timeFromTimestamptz(row.LastCheckAt),
-		LastSuccessAt:       timeFromTimestamptz(row.LastSuccessAt),
-		LastFailureAt:       timeFromTimestamptz(row.LastFailureAt),
-		ActiveHostID:        uuidFromPgUUID(row.ActiveHostID),
-		ActiveEndpointID:    uuidFromPgUUID(row.ActiveEndpointID),
-		ConsecutiveFailures: row.ConsecutiveFailures,
-		UpdatedAt:           timeFromTimestamptz(row.UpdatedAt),
-	}
-}
+var _ repositories.ServiceStateRepository = (*serviceStateRepository)(nil)

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,34 +11,28 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
 type groupRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewGroupRepository(queries *db.Queries) repositories.GroupRepository {
-	return &groupRepository{queries: queries}
+func (p *Pool) GroupRepository() repositories.GroupRepository {
+	return &groupRepository{pool: p}
 }
 
-func (r *groupRepository) q(ctx context.Context) *db.Queries {
-	return queriesOr(ctx, r.queries)
+func (r *groupRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *groupRepository) Create(ctx context.Context, group entities.ValidatedGroup) (*entities.Group, error) {
-	g := group.Value
-	_, err := r.q(ctx).CreateGroup(ctx, db.CreateGroupParams{
-		ID:          g.ID(),
-		Name:        g.Name(),
-		Description: textFromString(g.Description()),
-		CreatedAt:   timestamptzFromTime(g.CreatedAt()),
-		UpdatedAt:   timestamptzFromTime(g.UpdatedAt()),
-	})
+	_, err := r.q(ctx).CreateGroup(ctx, dto.ToDbCreateGroupParams(group))
 	if err != nil {
-		return nil, mapPgError(err)
+		return nil, fmt.Errorf("create group: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, g.ID())
+	return r.FindByID(ctx, group.Value.ID())
 }
 
 func (r *groupRepository) FindByID(ctx context.Context, id uuid.UUID) (*entities.Group, error) {
@@ -46,9 +41,9 @@ func (r *groupRepository) FindByID(ctx context.Context, id uuid.UUID) (*entities
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get group by id: %w", err)
 	}
-	return fromDBGroup(row), nil
+	return dto.FromDbGroup(row), nil
 }
 
 func (r *groupRepository) FindByName(ctx context.Context, name string) (*entities.Group, error) {
@@ -57,53 +52,31 @@ func (r *groupRepository) FindByName(ctx context.Context, name string) (*entitie
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get group by name: %w", err)
 	}
-	return fromDBGroup(row), nil
+	return dto.FromDbGroup(row), nil
 }
 
 func (r *groupRepository) FindAll(ctx context.Context) ([]*entities.Group, error) {
 	rows, err := r.q(ctx).GetAllGroups(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list groups: %w", err)
 	}
-	out := make([]*entities.Group, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBGroup(row)
-	}
-	return out, nil
+	return dto.FromDbGroupList(rows), nil
 }
 
 func (r *groupRepository) Update(ctx context.Context, group entities.ValidatedGroup) (*entities.Group, error) {
-	g := group.Value
-	err := r.q(ctx).UpdateGroup(ctx, db.UpdateGroupParams{
-		ID:          g.ID(),
-		Name:        g.Name(),
-		Description: textFromString(g.Description()),
-		UpdatedAt:   timestamptzFromTime(g.UpdatedAt()),
-	})
-	if err != nil {
-		return nil, mapPgError(err)
+	if err := r.q(ctx).UpdateGroup(ctx, dto.ToDbUpdateGroupParams(group)); err != nil {
+		return nil, fmt.Errorf("update group: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, g.ID())
+	return r.FindByID(ctx, group.Value.ID())
 }
 
 func (r *groupRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q(ctx).DeleteGroup(ctx, id)
-}
-
-func fromDBGroup(row db.ServiceGroup) *entities.Group {
-	return entities.NewGroup(
-		entities.GroupVariants{
-			Name:        row.Name,
-			Description: stringFromText(row.Description),
-		},
-		entities.CreatedGroup(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
+	if err := r.q(ctx).DeleteGroup(ctx, id); err != nil {
+		return fmt.Errorf("delete group: %w", err)
+	}
+	return nil
 }
 
 var _ repositories.GroupRepository = (*groupRepository)(nil)

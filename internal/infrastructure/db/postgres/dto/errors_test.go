@@ -1,4 +1,4 @@
-package postgres
+package dto
 
 import (
 	"errors"
@@ -7,10 +7,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
-	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+	"github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
 )
 
-func TestMapPgError(t *testing.T) {
+func TestPgError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -43,7 +43,7 @@ func TestMapPgError(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := mapPgError(tc.err)
+			got := PgError(tc.err)
 			if tc.want == nil {
 				require.NoError(t, got)
 				return
