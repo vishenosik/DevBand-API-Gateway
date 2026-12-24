@@ -5,7 +5,6 @@ import (
 
 	"github.com/go-chi/render"
 
-	"github.com/vishenosik/devband-api-gateway/internal/config"
 	"github.com/vishenosik/devband-api-gateway/internal/interface/api/rest/dto"
 )
 
@@ -24,20 +23,4 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) error {
 	render.Status(r, status)
 	render.JSON(w, r, resp)
 	return nil
-}
-
-func HealthCheckHandler() http.Handler {
-	return Handler(healthCheckHandler)
-}
-
-func BuildInfoHandler() http.Handler {
-	return Handler(buildInfoHandler)
-}
-
-func KeycloakHandler(auth config.AuthConfig) http.Handler {
-	return keycloakHandler(auth)
-}
-
-func AuthHandler(auth config.AuthConfig) http.Handler {
-	return authHandler(auth)
 }

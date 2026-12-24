@@ -4,6 +4,12 @@ import (
 	"strings"
 
 	"github.com/vishenosik/devband-api-gateway/internal/config"
+	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
+)
+
+const (
+	healthStatusOK    = "ok"
+	healthStatusError = "error"
 )
 
 type HealthCheckResponse struct {
@@ -11,13 +17,38 @@ type HealthCheckResponse struct {
 }
 
 func NewHealthCheckResponse(healthy bool) *HealthCheckResponse {
-	status := "ok"
-	if !healthy {
-		status = "error"
-	}
 	return &HealthCheckResponse{
-		Status: status,
+		Status: healthStatus(healthy),
 	}
+}
+
+type HealthCheckResponseVerbose struct {
+	Status     string            `json:"status"`
+	Subsystems map[string]string `json:"subsystems"`
+}
+
+func NewHealthCheckResponseVerbose(response *entities.HealthCheck) *HealthCheckResponseVerbose {
+	subsystems := make(map[string]string)
+	if response != nil {
+		for _, subsystem := range response.Subsystems {
+			if subsystem.Name == "" {
+				continue
+			}
+			subsystems[subsystem.Name] = healthStatus(subsystem.Healthy)
+		}
+	}
+
+	return &HealthCheckResponseVerbose{
+		Status:     healthStatus(response.Healthy()),
+		Subsystems: subsystems,
+	}
+}
+
+func healthStatus(healthy bool) string {
+	if healthy {
+		return healthStatusOK
+	}
+	return healthStatusError
 }
 
 type BuildInfoResponse struct {

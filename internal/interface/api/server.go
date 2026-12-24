@@ -51,6 +51,24 @@ func NewServer(cfg *config.Config, tokenVerifier repositories.TokenVerifier, opt
 	return s
 }
 
+// NewHealthHandler serves liveness routes that must listen before the rest of the
+// app (and the database) is ready.
+func NewHealthHandler(cfg *config.Config, healthUC interfaces.HealthUseCase) http.Handler {
+	r := chi.NewRouter()
+	r.Use(
+		middleware.Recoverer,
+		middleware.RequestID,
+		i18n.Middleware,
+	)
+	r.Route("/api/service", func(r chi.Router) {
+		r.Method(http.MethodGet, "/healthz", rest.HealthCheckHandler(healthUC))
+		r.Method(http.MethodGet, "/build", rest.BuildInfoHandler())
+		r.Method(http.MethodGet, "/keycloak", rest.KeycloakHandler(cfg.Auth))
+		r.Method(http.MethodGet, "/auth", rest.AuthHandler(cfg.Auth))
+	})
+	return r
+}
+
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(
@@ -111,15 +129,22 @@ func WithGraphQLHandler(r *resolver.Resolver) Option {
 	}
 }
 
-func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.TelegramUseCase, mediaUC interfaces.MediaUseCase, brandingUC interfaces.BrandingUseCase) Option {
+func WithRestHandler(
+	healthUC interfaces.HealthUseCase,
+	pushUC interfaces.PushUseCase,
+	telegramUC interfaces.TelegramUseCase,
+	mediaUC interfaces.MediaUseCase,
+	brandingUC interfaces.BrandingUseCase,
+) Option {
 	return func(s *Server) {
 		r := chi.NewRouter()
 
 		r.Route("/service", func(r chi.Router) {
-			r.Method(http.MethodGet, "/healthz", rest.HealthCheckHandler())
+			r.Method(http.MethodGet, "/healthz", rest.HealthCheckHandler(healthUC))
 			r.Method(http.MethodGet, "/build", rest.BuildInfoHandler())
 			r.Method(http.MethodGet, "/keycloak", rest.KeycloakHandler(s.auth))
 			r.Method(http.MethodGet, "/auth", rest.AuthHandler(s.auth))
+
 			if brandingUC != nil {
 				brandingHandler := rest.NewBrandingHandler(brandingUC)
 				r.Method(http.MethodGet, "/branding", brandingHandler.Get())
