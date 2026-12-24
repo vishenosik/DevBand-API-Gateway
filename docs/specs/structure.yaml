@@ -45,7 +45,7 @@ root:
               description: Преобразование доменных сущностей в прикладные Result/DTO.
 
             interfaces:
-              description: Интерфейсы сервисов приложения — порты для transport-слоя и тестовых моков.
+              description: Интерфейсы сервисов приложения — порты для transport-слоя и тестовых моков (HealthUseCase и CRUD/query use cases).
               children:
                 mocks:
                   description: Generated testify mocks of application service ports (ServiceUseCase, HostUseCase, EndpointUseCase, GroupUseCase, MonitoringQueryUseCase) produced by mockery for unit tests.
@@ -81,6 +81,8 @@ root:
                   description: HTTP auth and permission middleware (JWT parse, RequireAuth, RequirePermissions).
                 branding:
                   description: Instance branding use cases — service name and light/dark logos (also used as favicon) for self-hosted deployments.
+                health:
+                  description: Health-check use case — pings named infrastructure dependencies (postgres, keycloak, minio) in parallel and returns subsystem status for GET /api/service/healthz (including verbose ?v=1).
 
             wrappers:
               description: Application-layer decorators around use cases.
@@ -101,10 +103,10 @@ root:
           children:
 
             entities:
-              description: Доменные сущности и агрегаты (Service, Group, Host, Endpoint, ServiceState, CheckResult), фабрики, валидация, Validated*-обёртки для записи.
+              description: Доменные сущности и агрегаты (Service, Group, Host, Endpoint, ServiceState, CheckResult, HealthCheck, SubsystemHealth), фабрики, валидация, Validated*-обёртки для записи.
 
             repositories:
-              description: Порты (интерфейсы) репозиториев и интеграций — контракты персистентности и polling (ServiceState, CheckResult, StatusPublisher, Prober), которые реализует infrastructure.
+              description: Порты (интерфейсы) репозиториев и интеграций — контракты персистентности и polling (ServiceState, CheckResult, StatusPublisher, Prober, Pinger), которые реализует infrastructure.
               children:
                 mocks:
                   description: Generated testify mocks of domain repository and integration ports (Service/Group/Host/Endpoint/State/CheckResult/Push repositories, Prober, EventPub/EventSub, PushNotifier) produced by mockery for unit tests.
@@ -130,7 +132,10 @@ root:
                 sqlc:
                   description: Сгенерированный sqlc-код (не редактировать вручную) — типобезопасные SQL-запросы и модели строк БД.
                 postgres:
-                  description: Адаптеры репозиториев на pgx + sqlc — Service, Host, Endpoint, ServiceState, CheckResult, PushSubscription, AlertState, Telegram; маппинг domain ↔ БД, read-after-write.
+                  description: pgx pool hub that implements Pinger and TxManager and factories sqlc repositories (Service, Host, Endpoint, ServiceState, CheckResult, PushSubscription, AlertState, Settings, Telegram, Duty, Wiki), with mapping in dto.
+                  children:
+                    dto:
+                      description: Domain ↔ sqlc mapping (ToDb*/FromDb*) and Postgres error mapping (unique violation → conflict) — mapper package for the postgres adapter (named dto, not mapper).
             integrations:
               description: Доступ к внешним API и реализации интеграций.
               children:
