@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,29 +11,27 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
 type alertStateRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewAlertStateRepository(queries *db.Queries) repositories.AlertStateRepository {
-	return &alertStateRepository{queries: queries}
+func (p *Pool) AlertStateRepository() repositories.AlertStateRepository {
+	return &alertStateRepository{pool: p}
 }
 
-func (r *alertStateRepository) q(ctx context.Context) *db.Queries {
-	return queriesOr(ctx, r.queries)
+func (r *alertStateRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *alertStateRepository) Upsert(ctx context.Context, state *entities.AlertState) error {
-	_, err := r.q(ctx).UpsertAlertState(ctx, db.UpsertAlertStateParams{
-		ServiceID:      state.ServiceID,
-		IncidentStatus: textFromString(string(state.IncidentStatus)),
-		NotifiedAt:     timestamptzFromTime(state.NotifiedAt),
-		UpdatedAt:      timestamptzFromTime(state.UpdatedAt),
-	})
-	return err
+	if _, err := r.q(ctx).UpsertAlertState(ctx, dto.ToDbUpsertAlertStateParams(state)); err != nil {
+		return fmt.Errorf("upsert alert state: %w", dto.PgError(err))
+	}
+	return nil
 }
 
 func (r *alertStateRepository) FindByServiceID(ctx context.Context, serviceID uuid.UUID) (*entities.AlertState, error) {
@@ -41,22 +40,16 @@ func (r *alertStateRepository) FindByServiceID(ctx context.Context, serviceID uu
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get alert state: %w", err)
 	}
-	return fromDBAlertState(row), nil
+	return dto.FromDbAlertState(row), nil
 }
 
 func (r *alertStateRepository) Delete(ctx context.Context, serviceID uuid.UUID) error {
-	return r.q(ctx).DeleteAlertState(ctx, serviceID)
-}
-
-func fromDBAlertState(row db.AlertState) *entities.AlertState {
-	return &entities.AlertState{
-		ServiceID:      row.ServiceID,
-		IncidentStatus: entities.ServiceStatus(stringFromText(row.IncidentStatus)),
-		NotifiedAt:     timeFromTimestamptz(row.NotifiedAt),
-		UpdatedAt:      timeFromTimestamptz(row.UpdatedAt),
+	if err := r.q(ctx).DeleteAlertState(ctx, serviceID); err != nil {
+		return fmt.Errorf("delete alert state: %w", err)
 	}
+	return nil
 }
 
 var _ repositories.AlertStateRepository = (*alertStateRepository)(nil)

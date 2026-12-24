@@ -1,7 +1,9 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,8 +11,66 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vishenosik/devband-api-gateway/internal/config"
+	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/interface/api/rest/dto"
 )
+
+type stubHealthUseCase struct {
+	check *entities.HealthCheck
+	err   error
+}
+
+func (s stubHealthUseCase) Check(context.Context) (*entities.HealthCheck, error) {
+	return s.check, s.err
+}
+
+func TestHealthCheckHandler(t *testing.T) {
+	t.Parallel()
+
+	check := &entities.HealthCheck{
+		Subsystems: []entities.SubsystemHealth{
+			{Name: "postgres", Healthy: true},
+			{Name: "keycloak", Healthy: true},
+			{Name: "minio", Healthy: false},
+		},
+	}
+	handler := HealthCheckHandler(stubHealthUseCase{check: check})
+
+	t.Run("summary", func(t *testing.T) {
+		t.Parallel()
+
+		req := httptest.NewRequest(http.MethodGet, "/api/service/healthz", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.JSONEq(t, `{"status":"error"}`, rec.Body.String())
+	})
+
+	t.Run("verbose", func(t *testing.T) {
+		t.Parallel()
+
+		req := httptest.NewRequest(http.MethodGet, "/api/service/healthz?v=1", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.JSONEq(t, `{
+			"status":"error",
+			"subsystems":{"postgres":"ok","keycloak":"ok","minio":"error"}
+		}`, rec.Body.String())
+	})
+}
+
+func TestHealthCheckHandlerError(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/service/healthz", nil)
+	rec := httptest.NewRecorder()
+	HealthCheckHandler(stubHealthUseCase{err: errors.New("boom")}).ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusInternalServerError, rec.Code)
+}
 
 func TestKeycloakHandler(t *testing.T) {
 	t.Parallel()
