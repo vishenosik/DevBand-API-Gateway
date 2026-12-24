@@ -154,6 +154,8 @@ root:
                   children:
                     keycloak:
                       description: Keycloak identity-provider adapter — realm issuer URLs, resource_access role mapping, public SPA settings.
+                    zitadel:
+                      description: Zitadel identity-provider adapter — instance issuer URL, project role claim mapping, public SPA settings.
 
         interface:
           description: Слой доставки — взаимодействие с внешним миром (HTTP REST, GraphQL и т.д.).

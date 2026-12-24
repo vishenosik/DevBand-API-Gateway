@@ -117,6 +117,14 @@ func NewAuthResponse(auth config.AuthConfig) *AuthResponse {
 			Realm:    settings.realm,
 			ClientID: settings.clientID,
 		}
+	case config.AuthProviderZitadel:
+		settings := publicZitadelSettings(auth.Zitadel)
+		return &AuthResponse{
+			Provider: config.AuthProviderZitadel,
+			URL:      settings.url,
+			Realm:    settings.orgID,
+			ClientID: settings.clientID,
+		}
 	default:
 		return &AuthResponse{}
 	}
@@ -144,6 +152,28 @@ func publicKeycloakSettings(cfg config.KeycloakAuthConfig) publicSettings {
 	return publicSettings{
 		url:      url,
 		realm:    realm,
+		clientID: clientID,
+	}
+}
+
+type zitadelPublicSettings struct {
+	url      string
+	orgID    string
+	clientID string
+}
+
+func publicZitadelSettings(cfg config.ZitadelAuthConfig) zitadelPublicSettings {
+	url := strings.TrimRight(strings.TrimSpace(cfg.URL), "/")
+	if url == "" {
+		return zitadelPublicSettings{}
+	}
+	clientID := strings.TrimSpace(cfg.ClientID)
+	if clientID == "" {
+		clientID = config.DefaultZitadelClientID
+	}
+	return zitadelPublicSettings{
+		url:      url,
+		orgID:    strings.TrimSpace(cfg.OrgID),
 		clientID: clientID,
 	}
 }

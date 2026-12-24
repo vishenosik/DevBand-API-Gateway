@@ -197,12 +197,16 @@ mutation {
 | `S3_ACCESS_KEY` | — | Access key; not logged |
 | `S3_SECRET_KEY` | — | Secret key; not logged |
 | `S3_USE_PATH_STYLE` | `true` | Path-style URLs (required for MinIO) |
-| `AUTH_PROVIDER` | `keycloak` | Identity provider (`keycloak`; `zitadel` is not implemented yet) |
-| `KEYCLOAK_URL` | — | Keycloak base URL (issuer); empty disables JWT auth |
+| `AUTH_PROVIDER` | `keycloak` | Identity provider: `keycloak`, `zitadel`, or `disabled` (forces auth off) |
+| `KEYCLOAK_URL` | — | Keycloak base URL (issuer); empty disables JWT auth when provider is `keycloak` |
 | `KEYCLOAK_REALM` | `devband` | Realm |
 | `KEYCLOAK_CLIENT_ID` | `devband` | Public SPA client (`aud` / `azp`) |
 | `KEYCLOAK_SPA_ORIGIN` | `http://localhost:5173` | SPA origin: redirect URI and rootUrl for config-cli |
 | `KEYCLOAK_INSECURE_SKIP_VERIFY` | `false` | Skip TLS verification when discovering JWKS |
+| `ZITADEL_URL` | — | Zitadel instance URL (OIDC issuer); required when `AUTH_PROVIDER=zitadel` |
+| `ZITADEL_ORG_ID` | — | Optional org id exposed to the SPA (`realm` in `/api/service/auth`) for org-scoped scopes |
+| `ZITADEL_CLIENT_ID` | `devband` | User Agent application client id |
+| `ZITADEL_INSECURE_SKIP_VERIFY` | `false` | Skip TLS verification when discovering JWKS |
 
 Generate VAPID keys:
 
