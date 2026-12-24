@@ -44,5 +44,5 @@ jobs:
       - name: Build and push
         run: task image:publish
         env:
-          IMAGE_NAME: ghcr.io/${{ github.repository }}
+          IMAGE_NAME: ghcr.io/vishenosik/devband-api-gateway
           IMAGE_TAG: ${{ steps.tag.outputs.tag }}

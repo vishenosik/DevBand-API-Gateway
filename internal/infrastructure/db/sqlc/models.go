@@ -6,6 +6,7 @@ package db
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -388,6 +389,13 @@ type ServiceState struct {
 	ActiveEndpointID    pgtype.UUID        `db:"active_endpoint_id" json:"active_endpoint_id"`
 	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type Setting struct {
+	ID        string             `db:"id" json:"id"`
+	Data      json.RawMessage    `db:"data" json:"data"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type TelegramChat struct {

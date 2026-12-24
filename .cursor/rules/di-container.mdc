@@ -1,0 +1,100 @@
+---
+description: "Lazy DI container. Dependency wiring, component registration, app layer."
+globs: internal/app/**
+alwaysApply: false
+---
+
+# DI Container (Lazy Singleton)
+
+The project uses a custom lazy DI container — no Wire, Fx, or reflection.
+Reference: `internal/app/di.go` + `internal/app/app.go` (pattern from di-container).
+
+## App Layer Separation
+
+- `di.go` — dependency container: fields, getters, layer ordering.
+- `app.go` — composition root: container creation, infrastructure init (HTTP server), `Run()`.
+- `cmd/*/main.go` — only `app.New()` and `app.Run()`. No manual dependency wiring.
+
+Transport (`interface/api`) exposes `Routes() http.Handler`.
+`http.Server` (address, timeouts) is created in `app.go` — that is infrastructure, not transport.
+
+## Lazy Singleton Principle
+
+```go
+func (d *diContainer) UserRepo() repository.UserRepository {
+    if d.userRepo == nil {
+        d.userRepo = postgres.NewUserRepo(d.DB())
+    }
+    return d.userRepo
+}
+```
+
+- Container fields start as `nil` and are created on first access.
+- Repeated getter calls return the same instance (process-scoped singleton).
+- A getter calls its dependency getters — the graph resolves recursively; line order does not matter.
+
+## Layer Order in the Container
+
+Register dependencies top-down along the graph:
+
+1. **Infrastructure** — DB, cache, event bus, external clients.
+2. **Repositories** — implementations of ports from `domain/repositories`; depend on infrastructure.
+3. **Use cases / services** — `services/usecases`; depend on repositories and each other.
+4. **Transport** — REST controllers / router; depend on `services/interfaces`.
+
+## Adding a New Dependency
+
+1. Add an interface field to `diContainer`.
+2. Write a getter with an `if d.xxx == nil` check.
+3. In the constructor, call dependency getters — do not create objects directly in `main`.
+4. Call the new getter from the consumer (service, handler, `initHTTPServer`).
+
+Do not reorder initialization lines — the container determines the order.
+
+## Interfaces and Constructors
+
+- Container fields are **interfaces**, not concrete types.
+- Each package exports an interface + `New(...) Interface`; implementation is an unexported struct.
+- The consumer defines **its own** interface with the methods it needs (ISP). One `*postgres.Pool` can satisfy multiple consumer interfaces.
+- Constructors return an interface: `func New(...) SomeService`, not `*someService`.
+
+## Initialization Error Handling
+
+Container getters **do not return error**. A fatal error (no DB, invalid config) — `slog.Error` + `os.Exit(1)`.
+The app cannot run without the dependency; do not propagate error through five call levels.
+
+```go
+if err != nil {
+    slog.Error("failed to connect to database", "err", err)
+    os.Exit(1)
+}
+```
+
+Runtime business errors are handled in use case / handler as usual.
+
+## Circular Dependencies
+
+Avoid cycles in the graph. If you need a link between "service A ↔ service B":
+- extract shared logic into a third component, or
+- use an event bus (pub/sub): the bus does not depend on services; services subscribe to it.
+
+## initDeps in app.go
+
+Infrastructure steps after the container — via a slice of functions:
+
+```go
+inits := []func(){
+    a.initHTTPServer,
+    // a.runMigrations,
+}
+for _, fn := range inits {
+    fn()
+}
+```
+
+## Forbidden
+
+- Manual dependency wiring in `main.go` or handlers.
+- Wire / Uber Fx / global singletons / `init()` for business logic.
+- Concrete infra types in container fields (interfaces only).
+- Creating `http.Server` in the transport layer.

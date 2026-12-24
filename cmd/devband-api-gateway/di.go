@@ -11,6 +11,7 @@ import (
 
 	"github.com/vishenosik/devband-api-gateway/internal/app/interfaces"
 	alertinguc "github.com/vishenosik/devband-api-gateway/internal/app/services/alerting"
+	brandinguc "github.com/vishenosik/devband-api-gateway/internal/app/services/branding"
 	cleanupuc "github.com/vishenosik/devband-api-gateway/internal/app/services/cleanup"
 	dashboarduc "github.com/vishenosik/devband-api-gateway/internal/app/services/dashboard"
 	dutyuc "github.com/vishenosik/devband-api-gateway/internal/app/services/duty"
@@ -67,6 +68,7 @@ type diContainer struct {
 	dutyHolidayRepo      repositories.DutyHolidayRepository
 	wikiSectionRepo      repositories.WikiSectionRepository
 	wikiDocumentRepo     repositories.WikiDocumentRepository
+	settingsRepo         repositories.SettingsRepository
 	imagesStore          repositories.ObjectStore
 	filesStore           repositories.ObjectStore
 	objectStoresReady    bool
@@ -92,6 +94,7 @@ type diContainer struct {
 	dutyUseCase       interfaces.DutyUseCase
 	wikiUseCase       interfaces.WikiUseCase
 	mediaUseCase      interfaces.MediaUseCase
+	brandingUseCase   interfaces.BrandingUseCase
 	poller            interfaces.Poller
 	cleanup           interfaces.Cleanup
 }
@@ -446,6 +449,20 @@ func (d *diContainer) MediaUseCase() interfaces.MediaUseCase {
 	return d.mediaUseCase
 }
 
+func (d *diContainer) SettingsRepo() repositories.SettingsRepository {
+	if d.settingsRepo == nil {
+		d.settingsRepo = postgres.NewSettingsRepository(d.Queries())
+	}
+	return d.settingsRepo
+}
+
+func (d *diContainer) BrandingUseCase() interfaces.BrandingUseCase {
+	if d.brandingUseCase == nil {
+		d.brandingUseCase = brandinguc.New(d.SettingsRepo())
+	}
+	return d.brandingUseCase
+}
+
 func (d *diContainer) WikiUseCase() interfaces.WikiUseCase {
 	if d.wikiUseCase == nil {
 		d.wikiUseCase = publisher.NewWikiUseCase(
@@ -557,31 +574,28 @@ func (d *diContainer) EventBus() *eventbus.EventBus {
 	return d.eventBus
 }
 
-// TokenVerifier returns the OIDC JWT verifier when KEYCLOAK_URL is set; otherwise nil (auth off).
+// TokenVerifier returns the OIDC JWT verifier for the configured identity provider.
+// Empty provider config (for keycloak: empty KEYCLOAK_URL) leaves auth off (nil verifier).
 func (d *diContainer) TokenVerifier() repositories.TokenVerifier {
 	if d.tokenVerifier == nil {
 		cfg := d.Config().Auth
-		if !cfg.Enabled() {
-			slog.Info("OIDC auth disabled (KEYCLOAK_URL empty)")
-			return nil
-		}
-
-		verifier, err := oidc.NewVerifier(context.Background(), oidc.Config{
-			IssuerURL:          cfg.IssuerURL(),
-			ClientID:           cfg.KeycloakClientID,
-			InsecureSkipVerify: cfg.KeycloakInsecureSkipVerify,
-		})
+		verifier, err := oidc.NewVerifier(context.Background(), cfg)
 		if err != nil {
 			slog.Error("failed to init OIDC verifier", logs.Error(err),
+				slog.String("provider", cfg.ProviderName()),
 				slog.String("issuer", cfg.IssuerURL()),
-				slog.String("client_id", cfg.KeycloakClientID),
 			)
 			os.Exit(1)
 		}
+		if verifier == nil {
+			slog.Info("OIDC auth disabled")
+			return nil
+		}
 		d.tokenVerifier = verifier
 		slog.Info("OIDC auth enabled",
+			slog.String("provider", cfg.ProviderName()),
 			slog.String("issuer", cfg.IssuerURL()),
-			slog.String("client_id", cfg.KeycloakClientID),
+			slog.String("client_id", cfg.Keycloak.ClientID),
 		)
 	}
 

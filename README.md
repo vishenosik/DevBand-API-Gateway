@@ -60,7 +60,7 @@ Spec: [docs/specs/polling/](docs/specs/polling/).
 
 - Go 1.27+
 - [Task](https://taskfile.dev/installation/)
-- Docker or Podman (PostgreSQL and MinIO)
+- Docker or Podman (PostgreSQL, MinIO, and Keycloak)
 
 ### 1. Environment
 
@@ -72,13 +72,24 @@ cp .env.example .env
 
 See [.env.example](.env.example) for DevBand defaults. There are no org-specific hosts or secrets in the example.
 
-### 2. PostgreSQL and MinIO
+### 2. PostgreSQL, MinIO, and Keycloak
 
 ```bash
 task compose:up
 ```
 
-This starts a **project-local** compose stack (`devband`). Default local flow is **HTTP** on `:8080`. TLS via Caddy is optional (`docker compose --profile tls`) and needs your own `deploy/certs/cert.pem` and `deploy/certs/key.pem`.
+This starts a **project-local** compose stack (`devband`): PostgreSQL, MinIO, Keycloak, and a one-shot realm import. Default local flow is **HTTP** — gateway `:8080`, Keycloak `:8155`. TLS via Caddy is optional (`docker compose --profile tls`) and needs your own `deploy/certs/cert.pem` and `deploy/certs/key.pem`.
+
+On a fresh Postgres volume, init creates the `keycloak` database (`deploy/postgres/init/02-init-keycloak.sh`). If `postgres_data` already exists, create that role and database once:
+
+```bash
+docker compose -p devband-api-gateway-dev -f deploy/dev.compose.yml exec postgres \
+  psql -U postgres -c "CREATE ROLE keycloak WITH LOGIN PASSWORD 'keycloak'; CREATE DATABASE keycloak OWNER keycloak;"
+```
+
+**keycloak-config-cli** applies `deploy/keycloak/devband.yaml`: public SPA client, PKCE, redirect `KEYCLOAK_SPA_ORIGIN/*`, client roles `services.viewer` / `services.editor` / `admin` / `wiki.viewer` / `wiki.editor` / `duty.viewer` / `duty.editor`. Existing clients are not deleted. After changing the YAML, run `task compose:up` again (recreates `keycloak-config`).
+
+Empty `KEYCLOAK_URL` in `.env` leaves JWT auth off even if Keycloak is running. Assign client roles to users in the Keycloak admin console (`http://localhost:8155`, realm `devband`).
 
 ### 3. Migrations
 
@@ -106,6 +117,8 @@ The service listens on `http://localhost:8080`:
 |----------|-------------|
 | `GET /api/service/healthz` | Liveness (`{"status":"ok"}`) |
 | `GET /api/service/build` | Build metadata |
+| `GET /api/service/auth` | Public identity-provider settings for the SPA (`provider`, `url`, `realm`, `client_id`; empty `provider` disables login) |
+| `GET /api/service/keycloak` | Legacy Keycloak-only settings (`url`, `realm`, `client_id`; empty `url` disables login) |
 | `POST /api/graphql` | GraphQL API |
 | `GET /ui/playground` | GraphQL Playground (`APP_ENV != production`) |
 | `GET /api/push/vapid-public-key` | Public VAPID key |
@@ -188,6 +201,12 @@ mutation {
 | `S3_ACCESS_KEY` | — | Access key; not logged |
 | `S3_SECRET_KEY` | — | Secret key; not logged |
 | `S3_USE_PATH_STYLE` | `true` | Path-style URLs (required for MinIO) |
+| `AUTH_PROVIDER` | `keycloak` | Identity provider (`keycloak`; `zitadel` is not implemented yet) |
+| `KEYCLOAK_URL` | — | Keycloak base URL (issuer); empty disables JWT auth |
+| `KEYCLOAK_REALM` | `devband` | Realm |
+| `KEYCLOAK_CLIENT_ID` | `devband` | Public SPA client (`aud` / `azp`) |
+| `KEYCLOAK_SPA_ORIGIN` | `http://localhost:5173` | SPA origin: redirect URI and rootUrl for config-cli |
+| `KEYCLOAK_INSECURE_SKIP_VERIFY` | `false` | Skip TLS verification when discovering JWKS |
 
 Generate VAPID keys:
 
@@ -204,7 +223,7 @@ task build-dev                 # build to bin/devband-api-gateway
 task run-dev                   # build and run with live reload (Air)
 task run                       # production-mode binary
 
-task compose:up                # PostgreSQL + MinIO
+task compose:up                # PostgreSQL + MinIO + Keycloak
 task compose:down              # stop containers
 task goose:up-all              # migrations
 
@@ -244,8 +263,8 @@ docs/specs/                # Architecture and feature specs
 
 GitHub Actions (CI and GHCR publish only; no remote deploy):
 
-- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — lint and unit tests via Task
-- [`.github/workflows/image.yml`](.github/workflows/image.yml) — publish `ghcr.io/${{ github.repository }}` (`latest` on `main`, `dev` on `dev`, or the git tag)
+- [.github/workflows/ci.yml](.github/workflows/ci.yml) — lint and unit tests via Task
+- [.github/workflows/image.yml](.github/workflows/image.yml) — publish `ghcr.io/${{ github.repository }}` (`latest` on `main`, `dev` on `dev`, or the git tag)
 
 Local image tasks: `task image:login`, `task image:build`, `task image:publish`.
 

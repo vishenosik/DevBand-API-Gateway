@@ -5,11 +5,13 @@ import (
 )
 
 var (
-	RoleAdmin      = NewRole("admin", Permissions{PermissionAll})
-	RoleViewer     = NewRole("viewer", Permissions{PermissionServicesView, PermissionWikiView})
-	RoleEditor     = NewRole("editor", Permissions{PermissionServicesEdit, PermissionWikiEdit})
-	RoleWikiViewer = NewRole("wiki-viewer", Permissions{PermissionWikiView})
-	RoleWikiEditor = NewRole("wiki-editor", Permissions{PermissionWikiEdit})
+	RoleAdmin          = NewRole("admin", Permissions{PermissionAll})
+	RoleServicesViewer = NewRole("services.viewer", Permissions{PermissionServicesView, PermissionWikiView, PermissionDutyView})
+	RoleServicesEditor = NewRole("services.editor", Permissions{PermissionServicesEdit, PermissionWikiEdit, PermissionDutyEdit})
+	RoleWikiViewer     = NewRole("wiki.viewer", Permissions{PermissionWikiView})
+	RoleWikiEditor     = NewRole("wiki.editor", Permissions{PermissionWikiEdit, PermissionWikiView})
+	RoleDutyViewer     = NewRole("duty.viewer", Permissions{PermissionDutyView})
+	RoleDutyEditor     = NewRole("duty.editor", Permissions{PermissionDutyEdit, PermissionDutyView})
 )
 
 type RoleID string

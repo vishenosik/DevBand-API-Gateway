@@ -40,7 +40,7 @@ func NewBuildInfoResponse(buildInfo config.BuildInfo) *BuildInfoResponse {
 	}
 }
 
-// KeycloakResponse is GET /api/service/keycloak — public OIDC settings for the SPA.
+// KeycloakResponse is GET /api/service/keycloak — public Keycloak settings for the SPA.
 // Empty URL means login is disabled (matches empty KEYCLOAK_URL).
 type KeycloakResponse struct {
 	URL      string `json:"url"`
@@ -49,21 +49,66 @@ type KeycloakResponse struct {
 }
 
 func NewKeycloakResponse(auth config.AuthConfig) *KeycloakResponse {
-	url := strings.TrimRight(strings.TrimSpace(auth.KeycloakURL), "/")
-	if url == "" {
+	settings := publicKeycloakSettings(auth.Keycloak)
+	if settings.url == "" {
 		return &KeycloakResponse{}
 	}
-	realm := strings.TrimSpace(auth.KeycloakRealm)
-	if realm == "" {
-		realm = "devband"
-	}
-	clientID := strings.TrimSpace(auth.KeycloakClientID)
-	if clientID == "" {
-		clientID = "devband"
-	}
 	return &KeycloakResponse{
-		URL:      url,
-		Realm:    realm,
-		ClientID: clientID,
+		URL:      settings.url,
+		Realm:    settings.realm,
+		ClientID: settings.clientID,
+	}
+}
+
+// AuthResponse is GET /api/service/auth — provider-agnostic public OIDC settings for the SPA.
+// Empty provider means login is disabled.
+type AuthResponse struct {
+	Provider string `json:"provider"`
+	URL      string `json:"url,omitempty"`
+	Realm    string `json:"realm,omitempty"`
+	ClientID string `json:"client_id,omitempty"`
+}
+
+func NewAuthResponse(auth config.AuthConfig) *AuthResponse {
+	if !auth.Enabled() {
+		return &AuthResponse{}
+	}
+	switch auth.ProviderName() {
+	case config.AuthProviderKeycloak:
+		settings := publicKeycloakSettings(auth.Keycloak)
+		return &AuthResponse{
+			Provider: config.AuthProviderKeycloak,
+			URL:      settings.url,
+			Realm:    settings.realm,
+			ClientID: settings.clientID,
+		}
+	default:
+		return &AuthResponse{}
+	}
+}
+
+type publicSettings struct {
+	url      string
+	realm    string
+	clientID string
+}
+
+func publicKeycloakSettings(cfg config.KeycloakAuthConfig) publicSettings {
+	url := strings.TrimRight(strings.TrimSpace(cfg.URL), "/")
+	if url == "" {
+		return publicSettings{}
+	}
+	realm := strings.TrimSpace(cfg.Realm)
+	if realm == "" {
+		realm = config.DefaultKeycloakRealm
+	}
+	clientID := strings.TrimSpace(cfg.ClientID)
+	if clientID == "" {
+		clientID = config.DefaultKeycloakClientID
+	}
+	return publicSettings{
+		url:      url,
+		realm:    realm,
+		clientID: clientID,
 	}
 }

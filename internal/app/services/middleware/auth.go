@@ -21,7 +21,7 @@ const (
 // When verifier is set, the request is marked AuthEnabled; a valid Bearer or
 // access_token query is stored as claims. Missing or invalid tokens are logged
 // and the request continues without claims — RequireAuth enforces login.
-// Public paths (healthz, build, keycloak) are registered outside this middleware.
+// Public paths (healthz, build, keycloak, auth) are registered outside this middleware.
 func Auth(verifier repositories.TokenVerifier) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		if verifier == nil {

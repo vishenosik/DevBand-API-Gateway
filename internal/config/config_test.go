@@ -71,6 +71,14 @@ func TestLoadDefaultsFromEnv(t *testing.T) {
 	require.True(t, cfg.S3.UsePathStyle)
 	require.Equal(t, GetBuildInfo(), cfg.Build)
 	require.Equal(t, tags.Env, cfg.Build.Env.String())
+	require.Equal(t, AuthProviderKeycloak, cfg.Auth.Provider)
+	require.Equal(t, AuthProviderKeycloak, cfg.Auth.ProviderName())
+	require.Empty(t, cfg.Auth.Keycloak.URL)
+	require.Equal(t, DefaultKeycloakRealm, cfg.Auth.Keycloak.Realm)
+	require.Equal(t, DefaultKeycloakClientID, cfg.Auth.Keycloak.ClientID)
+	require.False(t, cfg.Auth.Keycloak.InsecureSkipVerify)
+	require.False(t, cfg.Auth.Enabled())
+	require.Empty(t, cfg.Auth.IssuerURL())
 }
 
 func TestLoadFromEnvironmentVariables(t *testing.T) {
@@ -100,6 +108,11 @@ func TestLoadFromEnvironmentVariables(t *testing.T) {
 	t.Setenv("S3_ACCESS_KEY", "minio")
 	t.Setenv("S3_SECRET_KEY", "minio-secret")
 	t.Setenv("S3_USE_PATH_STYLE", "true")
+	t.Setenv("AUTH_PROVIDER", "keycloak")
+	t.Setenv("KEYCLOAK_URL", "http://localhost:8155")
+	t.Setenv("KEYCLOAK_REALM", "devband")
+	t.Setenv("KEYCLOAK_CLIENT_ID", "devband")
+	t.Setenv("KEYCLOAK_INSECURE_SKIP_VERIFY", "true")
 
 	cfg, err := Load()
 	require.NoError(t, err)
@@ -129,6 +142,13 @@ func TestLoadFromEnvironmentVariables(t *testing.T) {
 	require.Equal(t, "minio", cfg.S3.AccessKey)
 	require.Equal(t, "minio-secret", cfg.S3.SecretKey)
 	require.True(t, cfg.S3.UsePathStyle)
+	require.Equal(t, AuthProviderKeycloak, cfg.Auth.Provider)
+	require.Equal(t, "http://localhost:8155", cfg.Auth.Keycloak.URL)
+	require.Equal(t, "devband", cfg.Auth.Keycloak.Realm)
+	require.Equal(t, "devband", cfg.Auth.Keycloak.ClientID)
+	require.True(t, cfg.Auth.Keycloak.InsecureSkipVerify)
+	require.True(t, cfg.Auth.Enabled())
+	require.Equal(t, "http://localhost:8155/realms/devband", cfg.Auth.IssuerURL())
 }
 
 func TestTelegramSecretsAreRedactedFromLogs(t *testing.T) {
@@ -315,6 +335,93 @@ func TestLoadInvalidEnv(t *testing.T) {
 	}
 }
 
+func TestAuthConfig(t *testing.T) {
+	t.Parallel()
+
+	t.Run("enabled for keycloak url", func(t *testing.T) {
+		t.Parallel()
+		cfg := AuthConfig{
+			Provider: AuthProviderKeycloak,
+			Keycloak: KeycloakAuthConfig{URL: "http://localhost:8155", Realm: "devband"},
+		}
+		require.True(t, cfg.Enabled())
+		require.Equal(t, "http://localhost:8155/realms/devband", cfg.IssuerURL())
+		require.NoError(t, cfg.Validate())
+	})
+
+	t.Run("disabled when keycloak url empty", func(t *testing.T) {
+		t.Parallel()
+		cfg := AuthConfig{Provider: AuthProviderKeycloak, Keycloak: KeycloakAuthConfig{Realm: "devband"}}
+		require.False(t, cfg.Enabled())
+		require.Empty(t, cfg.IssuerURL())
+		require.NoError(t, cfg.Validate())
+	})
+
+	t.Run("default provider is keycloak", func(t *testing.T) {
+		t.Parallel()
+		cfg := AuthConfig{Keycloak: KeycloakAuthConfig{URL: "http://kc", Realm: "devband"}}
+		require.Equal(t, AuthProviderKeycloak, cfg.ProviderName())
+		require.True(t, cfg.Enabled())
+		require.Equal(t, "http://kc/realms/devband", cfg.IssuerURL())
+	})
+
+	t.Run("issuer trims trailing slash", func(t *testing.T) {
+		t.Parallel()
+		cfg := KeycloakAuthConfig{URL: "http://localhost:8155/", Realm: "devband"}
+		require.Equal(t, "http://localhost:8155/realms/devband", cfg.IssuerURL())
+	})
+
+	t.Run("issuer empty without realm", func(t *testing.T) {
+		t.Parallel()
+		cfg := KeycloakAuthConfig{URL: "http://localhost:8155"}
+		require.Empty(t, cfg.IssuerURL())
+	})
+
+	t.Run("zitadel not implemented", func(t *testing.T) {
+		t.Parallel()
+		cfg := AuthConfig{Provider: AuthProviderZitadel}
+		require.False(t, cfg.Enabled())
+		require.Empty(t, cfg.IssuerURL())
+		require.ErrorContains(t, cfg.Validate(), "not implemented yet")
+	})
+
+	t.Run("unknown provider", func(t *testing.T) {
+		t.Parallel()
+		cfg := AuthConfig{Provider: "ldap"}
+		require.Equal(t, "ldap", cfg.ProviderName())
+		require.False(t, cfg.Enabled())
+		require.ErrorContains(t, cfg.Validate(), "unknown auth provider")
+		require.ErrorContains(t, cfg.Validate(), "ldap")
+	})
+}
+
+func TestAuthConfigLogValue(t *testing.T) {
+	t.Parallel()
+
+	cfg := Config{
+		Auth: AuthConfig{
+			Provider: AuthProviderKeycloak,
+			Keycloak: KeycloakAuthConfig{
+				URL:      "http://localhost:8155",
+				Realm:    "devband",
+				ClientID: "devband",
+			},
+		},
+	}
+
+	var buf bytes.Buffer
+	handler := slog.NewTextHandler(&buf, nil)
+	record := slog.NewRecord(time.Now(), slog.LevelInfo, "loaded config", 0)
+	record.AddAttrs(slog.Any("config", cfg))
+	require.NoError(t, handler.Handle(context.Background(), record))
+
+	logged := buf.String()
+	require.Contains(t, logged, "enabled=true")
+	require.Contains(t, logged, "provider=keycloak")
+	require.Contains(t, logged, "realm=devband")
+	require.Contains(t, logged, "client_id=devband")
+}
+
 func isolateLoad(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -343,6 +450,11 @@ func isolateLoad(t *testing.T) {
 		"S3_ACCESS_KEY",
 		"S3_SECRET_KEY",
 		"S3_USE_PATH_STYLE",
+		"AUTH_PROVIDER",
+		"KEYCLOAK_URL",
+		"KEYCLOAK_REALM",
+		"KEYCLOAK_CLIENT_ID",
+		"KEYCLOAK_INSECURE_SKIP_VERIFY",
 	} {
 		t.Setenv(key, "")
 		require.NoError(t, os.Unsetenv(key))

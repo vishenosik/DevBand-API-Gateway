@@ -111,7 +111,7 @@ func WithGraphQLHandler(r *resolver.Resolver) Option {
 	}
 }
 
-func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.TelegramUseCase, mediaUC interfaces.MediaUseCase) Option {
+func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.TelegramUseCase, mediaUC interfaces.MediaUseCase, brandingUC interfaces.BrandingUseCase) Option {
 	return func(s *Server) {
 		r := chi.NewRouter()
 
@@ -119,6 +119,14 @@ func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.Telegr
 			r.Method(http.MethodGet, "/healthz", rest.HealthCheckHandler())
 			r.Method(http.MethodGet, "/build", rest.BuildInfoHandler())
 			r.Method(http.MethodGet, "/keycloak", rest.KeycloakHandler(s.auth))
+			r.Method(http.MethodGet, "/auth", rest.AuthHandler(s.auth))
+			if brandingUC != nil {
+				brandingHandler := rest.NewBrandingHandler(brandingUC)
+				r.Method(http.MethodGet, "/branding", brandingHandler.Get())
+				r.Method(http.MethodGet, "/branding/logo", brandingHandler.GetLogo())
+				r.Method(http.MethodGet, "/branding/logo-dark", brandingHandler.GetLogoDark())
+				r.Method(http.MethodGet, "/branding/favicon", brandingHandler.GetFavicon())
+			}
 		})
 
 		r.Group(func(r chi.Router) {
@@ -159,6 +167,19 @@ func WithRestHandler(pushUC interfaces.PushUseCase, telegramUC interfaces.Telegr
 						Method(http.MethodPost, "/{kind}", mediaHandler.Upload())
 					r.With(svc_middleware.RequirePermissions(rbac.PermissionWikiView)).
 						Method(http.MethodGet, "/{kind}/*", mediaHandler.Get())
+				})
+			}
+
+			if brandingUC != nil {
+				brandingHandler := rest.NewBrandingHandler(brandingUC)
+				r.Route("/branding", func(r chi.Router) {
+					r.Use(svc_middleware.RequireAuth)
+					r.Use(svc_middleware.RequirePermissions(rbac.PermissionBrandingSettings))
+					r.Method(http.MethodPost, "/", brandingHandler.Update())
+					r.Method(http.MethodPut, "/logo", brandingHandler.UploadLogo())
+					r.Method(http.MethodDelete, "/logo", brandingHandler.ClearLogo())
+					r.Method(http.MethodPut, "/logo-dark", brandingHandler.UploadLogoDark())
+					r.Method(http.MethodDelete, "/logo-dark", brandingHandler.ClearLogoDark())
 				})
 			}
 		})

@@ -132,7 +132,7 @@ tasks:
       - '{{.AIR}} -c .air.toml'
 
   compose:up:
-    desc: "🐋 Start dev containers (postgres)"
+    desc: "🐋 Start dev containers (postgres, minio, keycloak)"
     cmds:
       - '{{.CE}} compose -p {{.COMPOSE_PROJECT}} -f {{.COMPOSE_FILE}} up -d'
 
@@ -311,7 +311,7 @@ tasks:
     cmds:
       - |
           mkdir -p {{.BIN_DIR}}
-          echo "📦 Устанавливаем golangci-lint {{.GOLANGCI_LINT_VERSION}}..."
+          echo "📦 Install golangci-lint {{.GOLANGCI_LINT_VERSION}}..."
           GOBIN={{.BIN_DIR}} go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}}
     status:
       - test -x {{.GOLANGCI_LINT}}
@@ -385,7 +385,7 @@ tasks:
     cmds:
       - |
           mkdir -p {{.BIN_DIR}}
-          echo "📦 Устанавливаем golangci-lint {{.SQLC_VERSION}}..."
+          echo "📦 Install sqlc {{.SQLC_VERSION}}..."
           GOBIN={{.BIN_DIR}} go install github.com/sqlc-dev/sqlc/cmd/sqlc@{{.SQLC_VERSION}}
     status:
       - test -x {{.SQLC}}
