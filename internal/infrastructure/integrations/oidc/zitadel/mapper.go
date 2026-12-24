@@ -4,6 +4,7 @@ package zitadel
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/vishenosik/devband-api-gateway/internal/domain/rbac"
 )
@@ -19,6 +20,12 @@ const (
 	RoleDutyEditor     = "duty.editor"
 )
 
+const (
+	projectRolesClaim       = "urn:zitadel:iam:org:project:roles"
+	projectRolesClaimPrefix = "urn:zitadel:iam:org:project:"
+	projectRolesClaimSuffix = ":roles"
+)
+
 var rolesMapper = map[string]*rbac.Role{
 	RoleServicesViewer: rbac.RoleServicesViewer,
 	RoleServicesEditor: rbac.RoleServicesEditor,
@@ -31,28 +38,50 @@ var rolesMapper = map[string]*rbac.Role{
 
 type projectRolesPayload map[string]json.RawMessage
 
-type rolesEnvelope struct {
-	ProjectRoles projectRolesPayload `json:"urn:zitadel:iam:org:project:roles"`
-}
-
-// MapRoles reads urn:zitadel:iam:org:project:roles from a verified access token.
+// MapRoles reads Zitadel project-role claims from a verified access token.
+// It accepts urn:zitadel:iam:org:project:roles (current project) and
+// urn:zitadel:iam:org:project:{projectId}:roles (audience projects).
 // Role keys are map keys; values (org/project metadata) are ignored.
 func MapRoles(payload json.RawMessage, _ string) []*rbac.Role {
 	if len(payload) == 0 {
 		return nil
 	}
-	var envelope rolesEnvelope
-	if err := json.Unmarshal(payload, &envelope); err != nil {
+
+	var claims map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &claims); err != nil {
 		return nil
 	}
-	if len(envelope.ProjectRoles) == 0 {
-		var flat projectRolesPayload
-		if err := json.Unmarshal(payload, &flat); err != nil {
-			return nil
+
+	collected := make(projectRolesPayload)
+	found := false
+	for key, value := range claims {
+		if !isProjectRolesClaim(key) {
+			continue
 		}
-		return mapRoleKeys(flat, rolesMapper)
+		found = true
+		var roles projectRolesPayload
+		if err := json.Unmarshal(value, &roles); err != nil {
+			continue
+		}
+		for name, meta := range roles {
+			collected[name] = meta
+		}
 	}
-	return mapRoleKeys(envelope.ProjectRoles, rolesMapper)
+	if !found {
+		return nil
+	}
+	return mapRoleKeys(collected, rolesMapper)
+}
+
+func isProjectRolesClaim(key string) bool {
+	if key == projectRolesClaim {
+		return true
+	}
+	if !strings.HasPrefix(key, projectRolesClaimPrefix) || !strings.HasSuffix(key, projectRolesClaimSuffix) {
+		return false
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(key, projectRolesClaimPrefix), projectRolesClaimSuffix)
+	return id != "" && !strings.Contains(id, ":")
 }
 
 func mapRoleKeys(raw projectRolesPayload, mapper map[string]*rbac.Role) []*rbac.Role {

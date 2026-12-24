@@ -31,6 +31,26 @@ func TestMapRoles(t *testing.T) {
 			want: []*rbac.Role{admin},
 		},
 		{
+			name: "per-project roles claim",
+			raw:  `{"urn:zitadel:iam:org:project:405367326574184451:roles":{"admin":{"405362822797658115":"zitadel.localhost"},"services.viewer":{}}}`,
+			want: []*rbac.Role{admin, viewer},
+		},
+		{
+			name: "merges current and per-project claims",
+			raw:  `{"urn:zitadel:iam:org:project:roles":{"admin":{}},"urn:zitadel:iam:org:project:123:roles":{"services.viewer":{}}}`,
+			want: []*rbac.Role{admin, viewer},
+		},
+		{
+			name: "dedupes the same role from two projects",
+			raw:  `{"urn:zitadel:iam:org:project:roles":{"admin":{}},"urn:zitadel:iam:org:project:123:roles":{"admin":{}}}`,
+			want: []*rbac.Role{admin},
+		},
+		{
+			name: "ignores unrelated urn claims",
+			raw:  `{"urn:zitadel:iam:org:id":"1","urn:zitadel:iam:user:resourceowner:id":"1"}`,
+			want: nil,
+		},
+		{
 			name: "missing claim",
 			raw:  `{"sub":"user-1"}`,
 			want: nil,
