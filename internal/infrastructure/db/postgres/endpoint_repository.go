@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,37 +11,28 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
 type endpointRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewEndpointRepository(queries *db.Queries) repositories.EndpointRepository {
-	return &endpointRepository{queries: queries}
+func (p *Pool) EndpointRepository() repositories.EndpointRepository {
+	return &endpointRepository{pool: p}
 }
 
-func (r *endpointRepository) q(ctx context.Context) *db.Queries {
-	return queriesOr(ctx, r.queries)
+func (r *endpointRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *endpointRepository) Create(ctx context.Context, endpoint entities.ValidatedEndpoint) (*entities.Endpoint, error) {
-	e := endpoint.Value
-	_, err := r.q(ctx).CreateEndpoint(ctx, db.CreateEndpointParams{
-		ID:                      e.ID(),
-		ServiceID:               e.ServiceID(),
-		Name:                    e.Name(),
-		Path:                    e.Path(),
-		Enabled:                 e.Enabled(),
-		ExpectedHttpStatusCodes: e.ExpectedHTTPStatusCodes(),
-		CreatedAt:               timestamptzFromTime(e.CreatedAt()),
-		UpdatedAt:               timestamptzFromTime(e.UpdatedAt()),
-	})
+	_, err := r.q(ctx).CreateEndpoint(ctx, dto.ToDbCreateEndpointParams(endpoint))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create endpoint: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, e.ID())
+	return r.FindByID(ctx, endpoint.Value.ID())
 }
 
 func (r *endpointRepository) FindByID(ctx context.Context, id uuid.UUID) (*entities.Endpoint, error) {
@@ -49,106 +41,39 @@ func (r *endpointRepository) FindByID(ctx context.Context, id uuid.UUID) (*entit
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get endpoint by id: %w", err)
 	}
-	return fromDBEndpointRow(row), nil
+	return dto.FromDbEndpointById(row), nil
 }
 
 func (r *endpointRepository) FindByServiceID(ctx context.Context, serviceID uuid.UUID) ([]*entities.Endpoint, error) {
 	rows, err := r.q(ctx).GetEndpointsByServiceId(ctx, serviceID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list endpoints by service: %w", err)
 	}
-	return mapEndpoints(rows), nil
+	return dto.FromDbEndpointList(rows), nil
 }
 
 func (r *endpointRepository) FindAll(ctx context.Context) ([]*entities.Endpoint, error) {
 	rows, err := r.q(ctx).GetAllEndpoints(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list endpoints: %w", err)
 	}
-	out := make([]*entities.Endpoint, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBEndpointAllRow(row)
-	}
-	return out, nil
+	return dto.FromDbEndpointAllList(rows), nil
 }
 
 func (r *endpointRepository) Update(ctx context.Context, endpoint entities.ValidatedEndpoint) (*entities.Endpoint, error) {
-	e := endpoint.Value
-	err := r.q(ctx).UpdateEndpoint(ctx, db.UpdateEndpointParams{
-		ID:                      e.ID(),
-		Name:                    e.Name(),
-		Path:                    e.Path(),
-		Enabled:                 e.Enabled(),
-		ExpectedHttpStatusCodes: e.ExpectedHTTPStatusCodes(),
-		UpdatedAt:               timestamptzFromTime(e.UpdatedAt()),
-	})
-	if err != nil {
-		return nil, err
+	if err := r.q(ctx).UpdateEndpoint(ctx, dto.ToDbUpdateEndpointParams(endpoint)); err != nil {
+		return nil, fmt.Errorf("update endpoint: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, e.ID())
+	return r.FindByID(ctx, endpoint.Value.ID())
 }
 
 func (r *endpointRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q(ctx).DeleteEndpoint(ctx, id)
-}
-
-func fromDBEndpoint(row db.Endpoint) *entities.Endpoint {
-	return entities.NewEndpoint(
-		entities.EndpointVariants{
-			ServiceID:               row.ServiceID,
-			Name:                    row.Name,
-			Path:                    row.Path,
-			Enabled:                 row.Enabled,
-			ExpectedHTTPStatusCodes: row.ExpectedHttpStatusCodes,
-		},
-		entities.CreatedEndpoint(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
-}
-
-func fromDBEndpointRow(row db.GetEndpointByIdRow) *entities.Endpoint {
-	return entities.NewEndpoint(
-		entities.EndpointVariants{
-			ServiceID:               row.ServiceID,
-			Name:                    row.Name,
-			Path:                    row.Path,
-			Enabled:                 row.Enabled,
-			ExpectedHTTPStatusCodes: row.ExpectedHttpStatusCodes,
-		},
-		entities.CreatedEndpoint(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
-}
-
-func fromDBEndpointAllRow(row db.GetAllEndpointsRow) *entities.Endpoint {
-	return entities.NewEndpoint(
-		entities.EndpointVariants{
-			ServiceID:               row.ServiceID,
-			Name:                    row.Name,
-			Path:                    row.Path,
-			Enabled:                 row.Enabled,
-			ExpectedHTTPStatusCodes: row.ExpectedHttpStatusCodes,
-		},
-		entities.CreatedEndpoint(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
-}
-
-func mapEndpoints(rows []db.Endpoint) []*entities.Endpoint {
-	out := make([]*entities.Endpoint, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBEndpoint(row)
+	if err := r.q(ctx).DeleteEndpoint(ctx, id); err != nil {
+		return fmt.Errorf("delete endpoint: %w", err)
 	}
-	return out
+	return nil
 }
+
+var _ repositories.EndpointRepository = (*endpointRepository)(nil)

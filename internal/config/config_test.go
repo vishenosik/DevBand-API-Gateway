@@ -377,12 +377,34 @@ func TestAuthConfig(t *testing.T) {
 		require.Empty(t, cfg.IssuerURL())
 	})
 
-	t.Run("zitadel not implemented", func(t *testing.T) {
+	t.Run("zitadel disabled without url", func(t *testing.T) {
 		t.Parallel()
 		cfg := AuthConfig{Provider: AuthProviderZitadel}
 		require.False(t, cfg.Enabled())
 		require.Empty(t, cfg.IssuerURL())
-		require.ErrorContains(t, cfg.Validate(), "not implemented yet")
+		require.NoError(t, cfg.Validate())
+	})
+
+	t.Run("zitadel enabled with url", func(t *testing.T) {
+		t.Parallel()
+		cfg := AuthConfig{
+			Provider: AuthProviderZitadel,
+			Zitadel:  ZitadelAuthConfig{URL: "https://zitadel.example", ClientID: "spa"},
+		}
+		require.True(t, cfg.Enabled())
+		require.Equal(t, "https://zitadel.example", cfg.IssuerURL())
+		require.NoError(t, cfg.Validate())
+	})
+
+	t.Run("disabled provider", func(t *testing.T) {
+		t.Parallel()
+		cfg := AuthConfig{
+			Provider: AuthProviderDisabled,
+			Keycloak: KeycloakAuthConfig{URL: "http://localhost:8155", Realm: "devband"},
+		}
+		require.False(t, cfg.Enabled())
+		require.Empty(t, cfg.IssuerURL())
+		require.NoError(t, cfg.Validate())
 	})
 
 	t.Run("unknown provider", func(t *testing.T) {
@@ -455,6 +477,10 @@ func isolateLoad(t *testing.T) {
 		"KEYCLOAK_REALM",
 		"KEYCLOAK_CLIENT_ID",
 		"KEYCLOAK_INSECURE_SKIP_VERIFY",
+		"ZITADEL_URL",
+		"ZITADEL_ORG_ID",
+		"ZITADEL_CLIENT_ID",
+		"ZITADEL_INSECURE_SKIP_VERIFY",
 	} {
 		t.Setenv(key, "")
 		require.NoError(t, os.Unsetenv(key))

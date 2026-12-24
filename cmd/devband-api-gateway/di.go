@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"time"
 
 	"github.com/go-co-op/gocron/v2"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/vishenosik/devband-api-gateway/internal/app/interfaces"
 	alertinguc "github.com/vishenosik/devband-api-gateway/internal/app/services/alerting"
@@ -15,6 +15,7 @@ import (
 	cleanupuc "github.com/vishenosik/devband-api-gateway/internal/app/services/cleanup"
 	dashboarduc "github.com/vishenosik/devband-api-gateway/internal/app/services/dashboard"
 	dutyuc "github.com/vishenosik/devband-api-gateway/internal/app/services/duty"
+	healthuc "github.com/vishenosik/devband-api-gateway/internal/app/services/health"
 	mediauc "github.com/vishenosik/devband-api-gateway/internal/app/services/media"
 	monitoringuc "github.com/vishenosik/devband-api-gateway/internal/app/services/monitoring"
 	"github.com/vishenosik/devband-api-gateway/internal/app/services/poller"
@@ -29,10 +30,10 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/config"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres"
-	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 	httpprobe "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/http"
 	notifyint "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/notify"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/oidc"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/oidc/keycloak"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/realtime"
 	s3store "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/s3"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/webpush"
@@ -46,10 +47,12 @@ const maxConcurrentJobs uint = 8
 type diContainer struct {
 	cfg           *config.Config
 	logger        *slog.Logger
-	pool          *pgxpool.Pool
-	queries       *db.Queries
+	pool          *postgres.Pool
 	scheduler     gocron.Scheduler
 	tokenVerifier repositories.TokenVerifier
+	closers       []io.Closer
+	eventBus      *eventbus.EventBus
+	realtimeHub   *realtime.Hub
 
 	// repositories
 
@@ -75,13 +78,9 @@ type diContainer struct {
 
 	// services
 
-	eventBus    *eventbus.EventBus
-	realtimeHub *realtime.Hub
-
 	prober            repositories.Prober
 	pushNotifier      repositories.PushNotifier
 	notifyClient      repositories.NotifyClient
-	txManager         repositories.TxManager
 	serviceUseCase    interfaces.ServiceUseCase
 	groupUseCase      interfaces.GroupUseCase
 	hostUseCase       interfaces.HostUseCase
@@ -95,12 +94,15 @@ type diContainer struct {
 	wikiUseCase       interfaces.WikiUseCase
 	mediaUseCase      interfaces.MediaUseCase
 	brandingUseCase   interfaces.BrandingUseCase
+	healthUseCase     interfaces.HealthUseCase
 	poller            interfaces.Poller
 	cleanup           interfaces.Cleanup
 }
 
 func newDIContainer() *diContainer {
-	return &diContainer{}
+	return &diContainer{
+		closers: make([]io.Closer, 0),
+	}
 }
 
 func (d *diContainer) Config() *config.Config {
@@ -130,7 +132,7 @@ func (d *diContainer) Logger() *slog.Logger {
 	return d.logger
 }
 
-func (d *diContainer) Pool() *pgxpool.Pool {
+func (d *diContainer) Pool() *postgres.Pool {
 	if d.pool == nil {
 		pool, err := postgres.NewPool(context.Background(), d.Config().Database.URL)
 		if err != nil {
@@ -138,15 +140,9 @@ func (d *diContainer) Pool() *pgxpool.Pool {
 			os.Exit(1)
 		}
 		d.pool = pool
+		d.closers = append(d.closers, pool)
 	}
 	return d.pool
-}
-
-func (d *diContainer) Queries() *db.Queries {
-	if d.queries == nil {
-		d.queries = db.New(d.Pool())
-	}
-	return d.queries
 }
 
 func (d *diContainer) Scheduler() gocron.Scheduler {
@@ -166,49 +162,49 @@ func (d *diContainer) Scheduler() gocron.Scheduler {
 
 func (d *diContainer) ServiceRepo() repositories.ServiceRepository {
 	if d.serviceRepo == nil {
-		d.serviceRepo = postgres.NewServiceRepository(d.Queries())
+		d.serviceRepo = d.Pool().ServiceRepository()
 	}
 	return d.serviceRepo
 }
 
 func (d *diContainer) GroupRepo() repositories.GroupRepository {
 	if d.groupRepo == nil {
-		d.groupRepo = postgres.NewGroupRepository(d.Queries())
+		d.groupRepo = d.Pool().GroupRepository()
 	}
 	return d.groupRepo
 }
 
 func (d *diContainer) HostRepo() repositories.HostRepository {
 	if d.hostRepo == nil {
-		d.hostRepo = postgres.NewHostRepository(d.Queries())
+		d.hostRepo = d.Pool().HostRepository()
 	}
 	return d.hostRepo
 }
 
 func (d *diContainer) EndpointRepo() repositories.EndpointRepository {
 	if d.endpointRepo == nil {
-		d.endpointRepo = postgres.NewEndpointRepository(d.Queries())
+		d.endpointRepo = d.Pool().EndpointRepository()
 	}
 	return d.endpointRepo
 }
 
 func (d *diContainer) ServiceStateRepo() repositories.ServiceStateRepository {
 	if d.serviceStateRepo == nil {
-		d.serviceStateRepo = postgres.NewServiceStateRepository(d.Queries())
+		d.serviceStateRepo = d.Pool().ServiceStateRepository()
 	}
 	return d.serviceStateRepo
 }
 
 func (d *diContainer) CheckResultRepo() repositories.CheckResultRepository {
 	if d.checkResultRepo == nil {
-		d.checkResultRepo = postgres.NewCheckResultRepository(d.Queries())
+		d.checkResultRepo = d.Pool().CheckResultRepository()
 	}
 	return d.checkResultRepo
 }
 
 func (d *diContainer) PushSubscriptionRepo() repositories.PushSubscriptionRepository {
 	if d.pushSubscriptionRepo == nil {
-		d.pushSubscriptionRepo = postgres.NewPushSubscriptionRepository(d.Queries())
+		d.pushSubscriptionRepo = d.Pool().PushSubscriptionRepository()
 	}
 	return d.pushSubscriptionRepo
 }
@@ -235,6 +231,7 @@ func (d *diContainer) NotifyClient() repositories.NotifyClient {
 			return d.notifyClient
 		}
 		d.notifyClient = client
+		d.closers = append(d.closers, client)
 		slog.Info("notify client enabled",
 			slog.String("grpc_addr", cfg.GRPCAddr),
 			slog.Bool("grpc_insecure", cfg.GRPCInsecure),
@@ -270,13 +267,6 @@ func (d *diContainer) RealtimeHub() *realtime.Hub {
 	return d.realtimeHub
 }
 
-func (d *diContainer) TxManager() repositories.TxManager {
-	if d.txManager == nil {
-		d.txManager = postgres.NewTxManager(d.Pool())
-	}
-	return d.txManager
-}
-
 func (d *diContainer) ServiceUseCase() interfaces.ServiceUseCase {
 	if d.serviceUseCase == nil {
 		d.serviceUseCase = publisher.NewServiceUseCase(
@@ -285,7 +275,7 @@ func (d *diContainer) ServiceUseCase() interfaces.ServiceUseCase {
 				d.GroupRepo(),
 				d.HostUseCase(),
 				d.EndpointUseCase(),
-				d.TxManager(),
+				d.Pool(),
 				d.Config().Services.MaxCount,
 			),
 			d.EventBus(),
@@ -299,7 +289,7 @@ func (d *diContainer) GroupUseCase() interfaces.GroupUseCase {
 		d.groupUseCase = service.NewGroupUseCase(
 			d.GroupRepo(),
 			d.ServiceRepo(),
-			d.TxManager(),
+			d.Pool(),
 		)
 	}
 	return d.groupUseCase
@@ -355,14 +345,14 @@ func (d *diContainer) PushUseCase() interfaces.PushUseCase {
 
 func (d *diContainer) TelegramChatRepo() repositories.TelegramChatRepository {
 	if d.telegramChatRepo == nil {
-		d.telegramChatRepo = postgres.NewTelegramChatRepository(d.Queries())
+		d.telegramChatRepo = d.Pool().TelegramChatRepository()
 	}
 	return d.telegramChatRepo
 }
 
 func (d *diContainer) TelegramTemplateRepo() repositories.TelegramTemplateRepository {
 	if d.telegramTemplateRepo == nil {
-		d.telegramTemplateRepo = postgres.NewTelegramTemplateRepository(d.Queries())
+		d.telegramTemplateRepo = d.Pool().TelegramTemplateRepository()
 	}
 	return d.telegramTemplateRepo
 }
@@ -390,35 +380,35 @@ func (d *diContainer) TelegramUseCase() interfaces.TelegramUseCase {
 
 func (d *diContainer) DutyMemberRepo() repositories.DutyMemberRepository {
 	if d.dutyMemberRepo == nil {
-		d.dutyMemberRepo = postgres.NewDutyMemberRepository(d.Queries())
+		d.dutyMemberRepo = d.Pool().DutyMemberRepository()
 	}
 	return d.dutyMemberRepo
 }
 
 func (d *diContainer) DutyEntryRepo() repositories.DutyEntryRepository {
 	if d.dutyEntryRepo == nil {
-		d.dutyEntryRepo = postgres.NewDutyEntryRepository(d.Queries())
+		d.dutyEntryRepo = d.Pool().DutyEntryRepository()
 	}
 	return d.dutyEntryRepo
 }
 
 func (d *diContainer) DutyHolidayRepo() repositories.DutyHolidayRepository {
 	if d.dutyHolidayRepo == nil {
-		d.dutyHolidayRepo = postgres.NewDutyHolidayRepository(d.Queries())
+		d.dutyHolidayRepo = d.Pool().DutyHolidayRepository()
 	}
 	return d.dutyHolidayRepo
 }
 
 func (d *diContainer) WikiSectionRepo() repositories.WikiSectionRepository {
 	if d.wikiSectionRepo == nil {
-		d.wikiSectionRepo = postgres.NewWikiSectionRepository(d.Queries())
+		d.wikiSectionRepo = d.Pool().WikiSectionRepository()
 	}
 	return d.wikiSectionRepo
 }
 
 func (d *diContainer) WikiDocumentRepo() repositories.WikiDocumentRepository {
 	if d.wikiDocumentRepo == nil {
-		d.wikiDocumentRepo = postgres.NewWikiDocumentRepository(d.Queries())
+		d.wikiDocumentRepo = d.Pool().WikiDocumentRepository()
 	}
 	return d.wikiDocumentRepo
 }
@@ -451,7 +441,7 @@ func (d *diContainer) MediaUseCase() interfaces.MediaUseCase {
 
 func (d *diContainer) SettingsRepo() repositories.SettingsRepository {
 	if d.settingsRepo == nil {
-		d.settingsRepo = postgres.NewSettingsRepository(d.Queries())
+		d.settingsRepo = d.Pool().SettingsRepository()
 	}
 	return d.settingsRepo
 }
@@ -463,13 +453,24 @@ func (d *diContainer) BrandingUseCase() interfaces.BrandingUseCase {
 	return d.brandingUseCase
 }
 
+func (d *diContainer) HealthUseCase() interfaces.HealthUseCase {
+	if d.healthUseCase == nil {
+		d.healthUseCase = healthuc.New(
+			d.Pool(),
+			keycloak.NewPinger(d.Config().Auth.Keycloak),
+			s3store.NewPinger(context.Background(), d.Config().S3),
+		)
+	}
+	return d.healthUseCase
+}
+
 func (d *diContainer) WikiUseCase() interfaces.WikiUseCase {
 	if d.wikiUseCase == nil {
 		d.wikiUseCase = publisher.NewWikiUseCase(
 			wikiuc.New(
 				d.WikiSectionRepo(),
 				d.WikiDocumentRepo(),
-				d.TxManager(),
+				d.Pool(),
 			),
 			d.EventBus(),
 		)
@@ -493,7 +494,7 @@ func (d *diContainer) DutyUseCase() interfaces.DutyUseCase {
 			d.DutyMemberRepo(),
 			d.DutyEntryRepo(),
 			d.DutyHolidayRepo(),
-			d.TxManager(),
+			d.Pool(),
 			d.EventBus(),
 			d.Scheduler(),
 			dutyuc.Config{
@@ -507,7 +508,7 @@ func (d *diContainer) DutyUseCase() interfaces.DutyUseCase {
 
 func (d *diContainer) AlertStateRepo() repositories.AlertStateRepository {
 	if d.alertStateRepo == nil {
-		d.alertStateRepo = postgres.NewAlertStateRepository(d.Queries())
+		d.alertStateRepo = d.Pool().AlertStateRepository()
 	}
 	return d.alertStateRepo
 }
@@ -556,20 +557,17 @@ func (d *diContainer) Cleanup() interfaces.Cleanup {
 }
 
 func (d *diContainer) Close() {
-	if d.notifyClient != nil {
-		if err := d.notifyClient.Close(); err != nil {
-			slog.Error("close notify client", logs.Error(err))
+	for _, closer := range d.closers {
+		if err := closer.Close(); err != nil {
+			slog.Error("close component", logs.Error(err))
 		}
-	}
-	if d.pool != nil {
-		d.pool.Close()
-		d.eventBus.Close()
 	}
 }
 
 func (d *diContainer) EventBus() *eventbus.EventBus {
 	if d.eventBus == nil {
 		d.eventBus = eventbus.NewEventBus()
+		d.closers = append(d.closers, d.eventBus)
 	}
 	return d.eventBus
 }

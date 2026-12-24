@@ -30,12 +30,21 @@ func TestNewVerifierFactory(t *testing.T) {
 		require.Nil(t, got)
 	})
 
-	t.Run("zitadel not implemented", func(t *testing.T) {
+	t.Run("zitadel disabled empty url", func(t *testing.T) {
 		t.Parallel()
 		got, err := NewVerifier(ctx, config.AuthConfig{Provider: config.AuthProviderZitadel})
+		require.NoError(t, err)
 		require.Nil(t, got)
-		require.ErrorContains(t, err, "not implemented yet")
-		require.ErrorContains(t, err, config.AuthProviderZitadel)
+	})
+
+	t.Run("auth provider disabled", func(t *testing.T) {
+		t.Parallel()
+		got, err := NewVerifier(ctx, config.AuthConfig{
+			Provider: config.AuthProviderDisabled,
+			Keycloak: config.KeycloakAuthConfig{URL: "http://localhost:8155", Realm: "devband"},
+		})
+		require.NoError(t, err)
+		require.Nil(t, got)
 	})
 
 	t.Run("unknown provider", func(t *testing.T) {
@@ -65,6 +74,26 @@ func TestNewVerifierFactory(t *testing.T) {
 		require.Error(t, err)
 		require.NotContains(t, err.Error(), "not implemented")
 		require.NotContains(t, err.Error(), "unknown auth provider")
+		require.ErrorContains(t, err, "discover")
+	})
+
+	t.Run("zitadel selected", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.NotFound(w, r)
+		}))
+		t.Cleanup(srv.Close)
+
+		got, err := NewVerifier(ctx, config.AuthConfig{
+			Provider: config.AuthProviderZitadel,
+			Zitadel: config.ZitadelAuthConfig{
+				URL:      srv.URL,
+				ClientID: config.DefaultZitadelClientID,
+			},
+		})
+		require.Nil(t, got)
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "not implemented")
 		require.ErrorContains(t, err, "discover")
 	})
 }

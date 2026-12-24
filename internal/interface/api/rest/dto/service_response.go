@@ -4,6 +4,12 @@ import (
 	"strings"
 
 	"github.com/vishenosik/devband-api-gateway/internal/config"
+	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
+)
+
+const (
+	healthStatusOK    = "ok"
+	healthStatusError = "error"
 )
 
 type HealthCheckResponse struct {
@@ -11,13 +17,42 @@ type HealthCheckResponse struct {
 }
 
 func NewHealthCheckResponse(healthy bool) *HealthCheckResponse {
-	status := "ok"
-	if !healthy {
-		status = "error"
-	}
 	return &HealthCheckResponse{
-		Status: status,
+		Status: healthStatus(healthy),
 	}
+}
+
+type HealthCheckResponseVerbose struct {
+	Status     string            `json:"status"`
+	Subsystems map[string]string `json:"subsystems"`
+}
+
+func NewHealthCheckResponseVerbose(response *entities.HealthCheck) *HealthCheckResponseVerbose {
+	subsystems := make(map[string]string)
+	if response != nil {
+		for _, subsystem := range response.Subsystems {
+			if subsystem.Name == "" {
+				continue
+			}
+			subsystems[subsystem.Name] = healthStatus(subsystem.Healthy)
+		}
+
+		return &HealthCheckResponseVerbose{
+			Status:     healthStatus(response.Healthy()),
+			Subsystems: subsystems,
+		}
+	}
+	return &HealthCheckResponseVerbose{
+		Status:     healthStatusOK,
+		Subsystems: subsystems,
+	}
+}
+
+func healthStatus(healthy bool) string {
+	if healthy {
+		return healthStatusOK
+	}
+	return healthStatusError
 }
 
 type BuildInfoResponse struct {
@@ -82,6 +117,14 @@ func NewAuthResponse(auth config.AuthConfig) *AuthResponse {
 			Realm:    settings.realm,
 			ClientID: settings.clientID,
 		}
+	case config.AuthProviderZitadel:
+		settings := publicZitadelSettings(auth.Zitadel)
+		return &AuthResponse{
+			Provider: config.AuthProviderZitadel,
+			URL:      settings.url,
+			Realm:    settings.orgID,
+			ClientID: settings.clientID,
+		}
 	default:
 		return &AuthResponse{}
 	}
@@ -109,6 +152,28 @@ func publicKeycloakSettings(cfg config.KeycloakAuthConfig) publicSettings {
 	return publicSettings{
 		url:      url,
 		realm:    realm,
+		clientID: clientID,
+	}
+}
+
+type zitadelPublicSettings struct {
+	url      string
+	orgID    string
+	clientID string
+}
+
+func publicZitadelSettings(cfg config.ZitadelAuthConfig) zitadelPublicSettings {
+	url := strings.TrimRight(strings.TrimSpace(cfg.URL), "/")
+	if url == "" {
+		return zitadelPublicSettings{}
+	}
+	clientID := strings.TrimSpace(cfg.ClientID)
+	if clientID == "" {
+		clientID = config.DefaultZitadelClientID
+	}
+	return zitadelPublicSettings{
+		url:      url,
+		orgID:    strings.TrimSpace(cfg.OrgID),
 		clientID: clientID,
 	}
 }

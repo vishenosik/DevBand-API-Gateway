@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,35 +11,28 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
+	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
 
 type wikiSectionRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewWikiSectionRepository(queries *db.Queries) repositories.WikiSectionRepository {
-	return &wikiSectionRepository{queries: queries}
+func (p *Pool) WikiSectionRepository() repositories.WikiSectionRepository {
+	return &wikiSectionRepository{pool: p}
 }
 
-func (r *wikiSectionRepository) q(ctx context.Context) *db.Queries {
-	return queriesOr(ctx, r.queries)
+func (r *wikiSectionRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *wikiSectionRepository) Create(ctx context.Context, section entities.ValidatedWikiSection) (*entities.WikiSection, error) {
-	s := section.Value
-	_, err := r.q(ctx).CreateWikiSection(ctx, db.CreateWikiSectionParams{
-		ID:        s.ID(),
-		ParentID:  pgUUIDFromUUIDPtr(s.ParentID()),
-		Title:     s.Title(),
-		SortOrder: s.SortOrder(),
-		CreatedAt: timestamptzFromTime(s.CreatedAt()),
-		UpdatedAt: timestamptzFromTime(s.UpdatedAt()),
-	})
+	_, err := r.q(ctx).CreateWikiSection(ctx, dto.ToDbCreateWikiSectionParams(section))
 	if err != nil {
-		return nil, mapPgError(err)
+		return nil, fmt.Errorf("create wiki section: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, s.ID())
+	return r.FindByID(ctx, section.Value.ID())
 }
 
 func (r *wikiSectionRepository) FindByID(ctx context.Context, id uuid.UUID) (*entities.WikiSection, error) {
@@ -47,94 +41,69 @@ func (r *wikiSectionRepository) FindByID(ctx context.Context, id uuid.UUID) (*en
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get wiki section by id: %w", err)
 	}
-	return fromDBWikiSection(row), nil
+	return dto.FromDbWikiSection(row), nil
 }
 
 func (r *wikiSectionRepository) FindAll(ctx context.Context) ([]*entities.WikiSection, error) {
 	rows, err := r.q(ctx).ListAllSections(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list wiki sections: %w", err)
 	}
-	out := make([]*entities.WikiSection, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBWikiSection(row)
-	}
-	return out, nil
+	return dto.FromDbWikiSectionList(rows), nil
 }
 
 func (r *wikiSectionRepository) Update(ctx context.Context, section entities.ValidatedWikiSection) (*entities.WikiSection, error) {
-	s := section.Value
-	err := r.q(ctx).UpdateWikiSection(ctx, db.UpdateWikiSectionParams{
-		ID:        s.ID(),
-		ParentID:  pgUUIDFromUUIDPtr(s.ParentID()),
-		Title:     s.Title(),
-		SortOrder: s.SortOrder(),
-		UpdatedAt: timestamptzFromTime(s.UpdatedAt()),
-	})
-	if err != nil {
-		return nil, mapPgError(err)
+	if err := r.q(ctx).UpdateWikiSection(ctx, dto.ToDbUpdateWikiSectionParams(section)); err != nil {
+		return nil, fmt.Errorf("update wiki section: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, s.ID())
+	return r.FindByID(ctx, section.Value.ID())
 }
 
 func (r *wikiSectionRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q(ctx).DeleteWikiSection(ctx, id)
+	if err := r.q(ctx).DeleteWikiSection(ctx, id); err != nil {
+		return fmt.Errorf("delete wiki section: %w", err)
+	}
+	return nil
 }
 
 func (r *wikiSectionRepository) DeleteByIDs(ctx context.Context, ids []uuid.UUID) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	return r.q(ctx).DeleteWikiSectionsByIDs(ctx, ids)
+	if err := r.q(ctx).DeleteWikiSectionsByIDs(ctx, ids); err != nil {
+		return fmt.Errorf("delete wiki sections: %w", err)
+	}
+	return nil
 }
 
 func (r *wikiSectionRepository) MaxSortOrderByParent(ctx context.Context, parentID *uuid.UUID) (int32, error) {
-	return r.q(ctx).MaxSortOrderByParent(ctx, pgUUIDFromUUIDPtr(parentID))
-}
-
-func fromDBWikiSection(row db.WikiSection) *entities.WikiSection {
-	return entities.NewWikiSection(
-		entities.WikiSectionVariants{
-			ParentID:  uuidPtrFromPgUUID(row.ParentID),
-			Title:     row.Title,
-			SortOrder: row.SortOrder,
-		},
-		entities.CreatedWikiSection(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
+	n, err := r.q(ctx).MaxSortOrderByParent(ctx, dto.ToDbWikiParentID(parentID))
+	if err != nil {
+		return 0, fmt.Errorf("max wiki section sort order: %w", err)
+	}
+	return n, nil
 }
 
 type wikiDocumentRepository struct {
-	queries *db.Queries
+	pool *Pool
 }
 
-func NewWikiDocumentRepository(queries *db.Queries) repositories.WikiDocumentRepository {
-	return &wikiDocumentRepository{queries: queries}
+func (p *Pool) WikiDocumentRepository() repositories.WikiDocumentRepository {
+	return &wikiDocumentRepository{pool: p}
 }
 
-func (r *wikiDocumentRepository) q(ctx context.Context) *db.Queries {
-	return queriesOr(ctx, r.queries)
+func (r *wikiDocumentRepository) q(ctx context.Context) db.Querier {
+	return r.pool.queriesOrTx(ctx)
 }
 
 func (r *wikiDocumentRepository) Create(ctx context.Context, document entities.ValidatedWikiDocument) (*entities.WikiDocument, error) {
-	d := document.Value
-	_, err := r.q(ctx).CreateWikiDocument(ctx, db.CreateWikiDocumentParams{
-		ID:        d.ID(),
-		SectionID: d.SectionID(),
-		Title:     d.Title(),
-		Content:   d.Content(),
-		CreatedAt: timestamptzFromTime(d.CreatedAt()),
-		UpdatedAt: timestamptzFromTime(d.UpdatedAt()),
-	})
+	_, err := r.q(ctx).CreateWikiDocument(ctx, dto.ToDbCreateWikiDocumentParams(document))
 	if err != nil {
-		return nil, mapPgError(err)
+		return nil, fmt.Errorf("create wiki document: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, d.ID())
+	return r.FindByID(ctx, document.Value.ID())
 }
 
 func (r *wikiDocumentRepository) FindByID(ctx context.Context, id uuid.UUID) (*entities.WikiDocument, error) {
@@ -143,76 +112,41 @@ func (r *wikiDocumentRepository) FindByID(ctx context.Context, id uuid.UUID) (*e
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, xerrors.ErrNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get wiki document by id: %w", err)
 	}
-	return fromDBWikiDocument(row), nil
+	return dto.FromDbWikiDocument(row), nil
 }
 
 func (r *wikiDocumentRepository) FindAllSummaries(ctx context.Context) ([]*entities.WikiDocument, error) {
 	rows, err := r.q(ctx).ListAllDocumentSummaries(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list wiki document summaries: %w", err)
 	}
-	out := make([]*entities.WikiDocument, len(rows))
-	for i, row := range rows {
-		out[i] = fromDBWikiDocumentSummary(row)
-	}
-	return out, nil
+	return dto.FromDbWikiDocumentSummaryList(rows), nil
 }
 
 func (r *wikiDocumentRepository) Update(ctx context.Context, document entities.ValidatedWikiDocument) (*entities.WikiDocument, error) {
-	d := document.Value
-	err := r.q(ctx).UpdateWikiDocument(ctx, db.UpdateWikiDocumentParams{
-		ID:        d.ID(),
-		Title:     d.Title(),
-		Content:   d.Content(),
-		UpdatedAt: timestamptzFromTime(d.UpdatedAt()),
-	})
-	if err != nil {
-		return nil, mapPgError(err)
+	if err := r.q(ctx).UpdateWikiDocument(ctx, dto.ToDbUpdateWikiDocumentParams(document)); err != nil {
+		return nil, fmt.Errorf("update wiki document: %w", dto.PgError(err))
 	}
-	return r.FindByID(ctx, d.ID())
+	return r.FindByID(ctx, document.Value.ID())
 }
 
 func (r *wikiDocumentRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q(ctx).DeleteWikiDocument(ctx, id)
+	if err := r.q(ctx).DeleteWikiDocument(ctx, id); err != nil {
+		return fmt.Errorf("delete wiki document: %w", err)
+	}
+	return nil
 }
 
 func (r *wikiDocumentRepository) DeleteBySectionIDs(ctx context.Context, sectionIDs []uuid.UUID) error {
 	if len(sectionIDs) == 0 {
 		return nil
 	}
-	return r.q(ctx).DeleteWikiDocumentsBySectionIDs(ctx, sectionIDs)
-}
-
-func fromDBWikiDocument(row db.WikiDocument) *entities.WikiDocument {
-	return entities.NewWikiDocument(
-		entities.WikiDocumentVariants{
-			SectionID: row.SectionID,
-			Title:     row.Title,
-			Content:   row.Content,
-		},
-		entities.CreatedWikiDocument(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.CreatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
-}
-
-func fromDBWikiDocumentSummary(row db.ListAllDocumentSummariesRow) *entities.WikiDocument {
-	return entities.NewWikiDocument(
-		entities.WikiDocumentVariants{
-			SectionID: row.SectionID,
-			Title:     row.Title,
-			Content:   entities.DefaultWikiDocumentContent,
-		},
-		entities.CreatedWikiDocument(entities.Base{
-			ID:        row.ID,
-			CreatedAt: timeFromTimestamptz(row.UpdatedAt),
-			UpdatedAt: timeFromTimestamptz(row.UpdatedAt),
-		}),
-	)
+	if err := r.q(ctx).DeleteWikiDocumentsBySectionIDs(ctx, sectionIDs); err != nil {
+		return fmt.Errorf("delete wiki documents by section: %w", err)
+	}
+	return nil
 }
 
 var (
