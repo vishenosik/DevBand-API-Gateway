@@ -6,8 +6,8 @@ import (
 
 var (
 	RoleAdmin          = NewRole("admin", Permissions{PermissionAll})
-	RoleServicesViewer = NewRole("services.viewer", Permissions{PermissionServicesView, PermissionWikiView, PermissionDutyView})
-	RoleServicesEditor = NewRole("services.editor", Permissions{PermissionServicesEdit, PermissionWikiEdit, PermissionDutyEdit})
+	RoleServicesViewer = NewRole("services.viewer", Permissions{PermissionServicesView})
+	RoleServicesEditor = NewRole("services.editor", Permissions{PermissionServicesView, PermissionServicesEdit})
 	RoleWikiViewer     = NewRole("wiki.viewer", Permissions{PermissionWikiView})
 	RoleWikiEditor     = NewRole("wiki.editor", Permissions{PermissionWikiEdit, PermissionWikiView})
 	RoleDutyViewer     = NewRole("duty.viewer", Permissions{PermissionDutyView})

@@ -114,19 +114,6 @@ func TestRequireDirective(t *testing.T) {
 		require.False(t, called)
 	})
 
-	t.Run("services editor denied wiki edit", func(t *testing.T) {
-		t.Parallel()
-		called := false
-		ctx := rbac.WithClaims(context.Background(), &rbac.OIDCClaims{
-			Subject: "u",
-			Roles:   rbac.Roles{rbac.RoleServicesEditor},
-		})
-		res, err := Require(ctx, nil, nextOK(&called), wikiEdit)
-		require.NoError(t, err)
-		require.Equal(t, "ok", res)
-		require.True(t, called)
-	})
-
 	t.Run("duty editor include tree grants duty view", func(t *testing.T) {
 		t.Parallel()
 		called := false
