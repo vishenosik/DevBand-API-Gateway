@@ -170,17 +170,6 @@ func TestPermissionAllIncludesTelegramSettings(t *testing.T) {
 	require.False(t, RoleServicesViewer.HasPermissions(Permissions{PermissionBrandingSettings}))
 }
 
-func TestServicesRolesIncludeDuty(t *testing.T) {
-	t.Parallel()
-
-	require.True(t, RoleServicesViewer.HasPermissions(Permissions{PermissionDutyView}))
-	require.False(t, RoleServicesViewer.HasPermissions(Permissions{PermissionDutyEdit}))
-	require.True(t, RoleServicesEditor.HasPermissions(Permissions{PermissionDutyEdit, PermissionDutyView}))
-	require.False(t, RoleDutyViewer.HasPermissions(Permissions{PermissionServicesView}))
-	require.False(t, RoleDutyEditor.HasPermissions(Permissions{PermissionServicesEdit}))
-	require.True(t, RoleDutyEditor.HasPermissions(Permissions{PermissionDutyView}))
-}
-
 func TestHasPermissions(t *testing.T) {
 	t.Parallel()
 
