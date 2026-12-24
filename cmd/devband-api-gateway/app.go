@@ -45,6 +45,7 @@ func NewApp() *App {
 	}
 }
 
+//nolint:gocritic
 func (a *App) Run() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

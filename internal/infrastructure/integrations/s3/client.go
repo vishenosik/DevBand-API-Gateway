@@ -202,5 +202,7 @@ func isNotFound(err error) bool {
 	return false
 }
 
-var _ repositories.ObjectStore = (*client)(nil)
-var _ objectAPI = (*s3.Client)(nil)
+var (
+	_ repositories.ObjectStore = (*client)(nil)
+	_ objectAPI                = (*s3.Client)(nil)
+)

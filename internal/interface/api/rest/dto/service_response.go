@@ -36,10 +36,14 @@ func NewHealthCheckResponseVerbose(response *entities.HealthCheck) *HealthCheckR
 			}
 			subsystems[subsystem.Name] = healthStatus(subsystem.Healthy)
 		}
-	}
 
+		return &HealthCheckResponseVerbose{
+			Status:     healthStatus(response.Healthy()),
+			Subsystems: subsystems,
+		}
+	}
 	return &HealthCheckResponseVerbose{
-		Status:     healthStatus(response.Healthy()),
+		Status:     healthStatusOK,
 		Subsystems: subsystems,
 	}
 }
