@@ -25,11 +25,13 @@ Table push_subscriptions {
   p256dh text [not null, note: 'Клиентский публичный ключ (ECDH)']
   auth text [not null, note: 'Auth secret подписки']
   user_agent text [note: 'User-Agent клиента при подписке']
+  notify_subscription_id uuid [note: 'ID подписки в notify; nullable, unique when set']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     (updated_at) [name: 'push_subscriptions_updated_at_idx', note: 'Сортировка по последнему обновлению']
+    (notify_subscription_id) [name: 'push_subscriptions_notify_subscription_id_idx', unique, note: 'ID в notify, только если задан']
   }
 
   Note: 'Browser push-подписка. Upsert по endpoint'

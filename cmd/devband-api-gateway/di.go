@@ -23,12 +23,15 @@ import (
 	"github.com/vishenosik/devband-api-gateway/internal/app/services/service"
 	telegramuc "github.com/vishenosik/devband-api-gateway/internal/app/services/telegram"
 	wikiuc "github.com/vishenosik/devband-api-gateway/internal/app/services/wiki"
+	"github.com/vishenosik/devband-api-gateway/internal/app/wrappers/notifier"
+	"github.com/vishenosik/devband-api-gateway/internal/app/wrappers/notifypush"
 	"github.com/vishenosik/devband-api-gateway/internal/app/wrappers/publisher"
 	"github.com/vishenosik/devband-api-gateway/internal/app/wrappers/retryer"
 	"github.com/vishenosik/devband-api-gateway/internal/config"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres"
 	httpprobe "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/http"
+	notifyint "github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/notify"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/oidc"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/oidc/keycloak"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/integrations/realtime"
@@ -77,6 +80,7 @@ type diContainer struct {
 
 	prober            repositories.Prober
 	pushNotifier      repositories.PushNotifier
+	notifyClient      repositories.NotifyClient
 	serviceUseCase    interfaces.ServiceUseCase
 	groupUseCase      interfaces.GroupUseCase
 	hostUseCase       interfaces.HostUseCase
@@ -212,11 +216,41 @@ func (d *diContainer) Prober() repositories.Prober {
 	return d.prober
 }
 
+func (d *diContainer) NotifyClient() repositories.NotifyClient {
+	if d.notifyClient == nil {
+		cfg := d.Config().Notify
+		if !cfg.Enabled() {
+			d.notifyClient = notifyint.Noop()
+			return d.notifyClient
+		}
+
+		client, err := notifyint.New(context.Background(), cfg, d.Logger())
+		if err != nil {
+			slog.Error("notify client unavailable; keeping in-process web push", logs.Error(err))
+			d.notifyClient = notifyint.Noop()
+			return d.notifyClient
+		}
+		d.notifyClient = client
+		d.closers = append(d.closers, client)
+		slog.Info("notify client enabled",
+			slog.String("grpc_addr", cfg.GRPCAddr),
+			slog.Bool("grpc_insecure", cfg.GRPCInsecure),
+		)
+	}
+	return d.notifyClient
+}
+
 func (d *diContainer) PushNotifier() repositories.PushNotifier {
 	if d.pushNotifier == nil {
-		d.pushNotifier = webpush.NewSender(
-			d.PushSubscriptionRepo(),
-			d.Config().Push,
+		d.pushNotifier = notifier.Fanout(
+			webpush.NewSender(
+				d.PushSubscriptionRepo(),
+				d.Config().Push,
+			),
+			notifyint.NewSender(
+				d.PushSubscriptionRepo(),
+				d.NotifyClient(),
+			),
 		)
 	}
 	return d.pushNotifier
@@ -296,10 +330,14 @@ func (d *diContainer) DashboardUseCase() interfaces.DashboardQueryUseCase {
 
 func (d *diContainer) PushUseCase() interfaces.PushUseCase {
 	if d.pushUseCase == nil {
-		d.pushUseCase = pushuc.NewService(
+		d.pushUseCase = notifypush.Wrap(
+			pushuc.NewService(
+				d.PushSubscriptionRepo(),
+				d.PushNotifier(),
+				d.Config().Push.VAPIDPublicKey,
+			),
 			d.PushSubscriptionRepo(),
-			d.PushNotifier(),
-			d.Config().Push.VAPIDPublicKey,
+			d.NotifyClient(),
 		)
 	}
 	return d.pushUseCase

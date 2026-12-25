@@ -91,6 +91,10 @@ root:
                   description: Decorator that publishes domain events (ServiceUpdated) after successful service CRUD writes.
                 retryer:
                   description: Decorator that retries failed health-check probes with bounded Fibonacci backoff.
+                notifier:
+                  description: Fan-out decorator that delivers the same PushNotifier event to in-process webpush and notify.
+                notifypush:
+                  description: Dual-write decorator that registers browser push subscriptions with notify without changing the REST contract.
 
         config:
           description: Конфигурация приложения — загрузка из env/flags, build metadata, окружение.
@@ -109,7 +113,7 @@ root:
               description: Порты (интерфейсы) репозиториев и интеграций — контракты персистентности и polling (ServiceState, CheckResult, StatusPublisher, Prober, Pinger), которые реализует infrastructure.
               children:
                 mocks:
-                  description: Generated testify mocks of domain repository and integration ports (Service/Group/Host/Endpoint/State/CheckResult/Push repositories, Prober, EventPub/EventSub, PushNotifier) produced by mockery for unit tests.
+                  description: Generated testify mocks of domain repository and integration ports (Service/Group/Host/Endpoint/State/CheckResult/Push repositories, Prober, EventPub/EventSub, PushNotifier, NotifyClient) produced by mockery for unit tests.
 
             xerrors:
               description: Localizable domain errors — sentinels, ToGQLCode/ToHTTPStatus/ToI18nID, and embedded en/ru catalogs under locales/.
@@ -145,6 +149,8 @@ root:
                   description: WebSocket hub and composite status publisher for realtime broadcast.
                 webpush:
                   description: Web Push (VAPID) sender — delivers browser push notifications to stored subscriptions.
+                notify:
+                  description: Notify-service client — gRPC subscription registry and RabbitMQ push delivery, wired as a parallel PushNotifier.
                 telegram:
                   description: Telegram Bot API client — getMe, getUpdates, sendMessage, and alert notifier.
                 s3:

@@ -2,10 +2,15 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/vishenosik/devband-api-gateway/internal/domain/entities"
 	"github.com/vishenosik/devband-api-gateway/internal/domain/repositories"
+	xerrors "github.com/vishenosik/devband-api-gateway/internal/domain/xerrors"
 	"github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/postgres/dto"
 	db "github.com/vishenosik/devband-api-gateway/internal/infrastructure/db/sqlc"
 )
@@ -31,6 +36,34 @@ func (r *pushSubscriptionRepository) Upsert(
 		return nil, fmt.Errorf("upsert push subscription: %w", dto.PgError(err))
 	}
 	return dto.FromDbPushSubscription(row), nil
+}
+
+func (r *pushSubscriptionRepository) FindByEndpoint(
+	ctx context.Context,
+	endpoint string,
+) (*entities.PushSubscription, error) {
+	row, err := r.q(ctx).GetPushSubscriptionByEndpoint(ctx, endpoint)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, xerrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("get push subscription by endpoint: %w", err)
+	}
+	return dto.FromDbPushSubscription(row), nil
+}
+
+func (r *pushSubscriptionRepository) SetNotifySubscriptionID(
+	ctx context.Context,
+	endpoint string,
+	notifySubscriptionID uuid.UUID,
+) error {
+	if err := r.q(ctx).SetPushNotifySubscriptionID(
+		ctx,
+		dto.ToDbSetPushNotifySubscriptionIDParams(endpoint, notifySubscriptionID),
+	); err != nil {
+		return fmt.Errorf("set notify subscription id: %w", err)
+	}
+	return nil
 }
 
 func (r *pushSubscriptionRepository) DeleteByEndpoint(ctx context.Context, endpoint string) error {

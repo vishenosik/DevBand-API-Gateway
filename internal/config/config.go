@@ -16,6 +16,7 @@ type Config struct {
 	Poller   PollerConfig
 	Cleanup  CleanupConfig
 	Push     PushConfig
+	Notify   NotifyConfig
 	Telegram TelegramConfig
 	Services ServicesConfig
 	Duty     DutyConfig
@@ -161,6 +162,23 @@ type PushConfig struct {
 	VAPIDSubject    string `env:"VAPID_SUBJECT" env-default:"ops@example.com"`
 }
 
+// NotifyConfig configures the optional notify-service path for Web Push.
+// When GRPCAddr, APIKey, and AMQPURL are all set, subscriptions are dual-written
+// to notify over gRPC and delivery is also published to RabbitMQ.
+type NotifyConfig struct {
+	GRPCAddr     string `env:"NOTIFY_GRPC_ADDR"`
+	GRPCInsecure bool   `env:"NOTIFY_GRPC_INSECURE" env-default:"true"`
+	APIKey       string `env:"NOTIFY_API_KEY" json:"-"`
+	AMQPURL      string `env:"NOTIFY_AMQP_URL" json:"-"`
+}
+
+// Enabled reports whether the notify replacement path should be wired.
+func (c NotifyConfig) Enabled() bool {
+	return strings.TrimSpace(c.GRPCAddr) != "" &&
+		strings.TrimSpace(c.APIKey) != "" &&
+		strings.TrimSpace(c.AMQPURL) != ""
+}
+
 type ServicesConfig struct {
 	// Maximum number of non-deleted services.
 	MaxCount int `env:"SERVICES_MAX_COUNT" env-default:"50"`
@@ -198,6 +216,16 @@ func (c S3Config) LogValue() slog.Value {
 	)
 }
 
+func (c NotifyConfig) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.Bool("enabled", c.Enabled()),
+		slog.String("grpc_addr", c.GRPCAddr),
+		slog.Bool("grpc_insecure", c.GRPCInsecure),
+		slog.Bool("api_key_configured", strings.TrimSpace(c.APIKey) != ""),
+		slog.Bool("amqp_url_configured", strings.TrimSpace(c.AMQPURL) != ""),
+	)
+}
+
 func (c TelegramConfig) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Bool("bot_token_configured", strings.TrimSpace(c.BotToken) != ""),
@@ -213,6 +241,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Any("poller", c.Poller),
 		slog.Any("cleanup", c.Cleanup),
 		slog.Any("push", c.Push),
+		slog.Any("notify", c.Notify),
 		slog.Any("telegram", c.Telegram),
 		slog.Any("services", c.Services),
 		slog.Any("duty", c.Duty),
